@@ -1,6 +1,5 @@
 import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
-import { router } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -51,7 +50,7 @@ export default function LoginScreen() {
     setIsLoading(true);
     try {
       await login(trimmedEmail, password);
-      router.replace("/");
+      // AuthGate in _layout.tsx detects the user state change and redirects automatically
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed. Please try again.");
     } finally {
