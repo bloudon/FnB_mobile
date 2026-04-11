@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "8W5JdjMaw9Y-loBJDY7dH"
+uri = "file://artifacts/fnb-cost-pro-mobile/assets/images/icon.png"
+type = "image"
+title = "fnb cost pro app icon"

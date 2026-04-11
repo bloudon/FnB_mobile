@@ -1,0 +1,459 @@
+import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import { useEffect } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useScan } from "@/context/ScanContext";
+import { useColors } from "@/hooks/useColors";
+
+function formatData(data: unknown): string {
+  try {
+    if (typeof data === "string") return data;
+    return JSON.stringify(data, null, 2);
+  } catch {
+    return String(data);
+  }
+}
+
+function renderInventoryItems(data: unknown): { hasItems: boolean; items: { name: string; value: string }[] } {
+  if (!data || typeof data !== "object") return { hasItems: false, items: [] };
+
+  const obj = data as Record<string, unknown>;
+  const candidates = [
+    obj["items"],
+    obj["inventory"],
+    obj["results"],
+    obj["data"],
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      const items = candidate.slice(0, 20).map((item: unknown) => {
+        if (typeof item === "object" && item !== null) {
+          const o = item as Record<string, unknown>;
+          const name =
+            String(o["name"] ?? o["item"] ?? o["product"] ?? o["label"] ?? "Item");
+          const count =
+            o["count"] ?? o["quantity"] ?? o["qty"] ?? o["amount"] ?? "";
+          const unit = o["unit"] ?? o["uom"] ?? "";
+          const value = [count, unit].filter(Boolean).join(" ") || "—";
+          return { name, value };
+        }
+        return { name: String(item), value: "" };
+      });
+      return { hasItems: true, items };
+    }
+  }
+
+  return { hasItems: false, items: [] };
+}
+
+export default function ResultsScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { lastResult, setLastResult } = useScan();
+
+  useEffect(() => {
+    if (lastResult?.success) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  }, [lastResult]);
+
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const handleScanAgain = () => {
+    setLastResult(null);
+    router.replace("/camera");
+  };
+
+  const handleHome = () => {
+    setLastResult(null);
+    router.replace("/");
+  };
+
+  if (!lastResult) {
+    return (
+      <View style={[styles.centered, { backgroundColor: colors.background }]}>
+        <Feather name="inbox" size={48} color={colors.mutedForeground} />
+        <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+          No scan results yet
+        </Text>
+        <Text style={[styles.emptyDesc, { color: colors.mutedForeground }]}>
+          Scan an inventory item to see the results here.
+        </Text>
+        <Pressable
+          style={({ pressed }) => [
+            styles.primaryBtn,
+            { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
+          ]}
+          onPress={handleScanAgain}
+        >
+          <Feather name="camera" size={18} color={colors.primaryForeground} />
+          <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
+            Start Scanning
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const { success, statusCode, data, error } = lastResult;
+  const { hasItems, items } = renderInventoryItems(data);
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomPad + 24 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View
+          style={[
+            styles.statusCard,
+            {
+              backgroundColor: success ? "#F0FDF4" : "#FEF2F2",
+              borderColor: success ? "#BBF7D0" : "#FECACA",
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.statusIcon,
+              { backgroundColor: success ? "#DCFCE7" : "#FEE2E2" },
+            ]}
+          >
+            <Feather
+              name={success ? "check-circle" : "alert-circle"}
+              size={28}
+              color={success ? "#059669" : "#DC2626"}
+            />
+          </View>
+          <View style={styles.statusText}>
+            <Text
+              style={[
+                styles.statusTitle,
+                { color: success ? "#065F46" : "#991B1B" },
+              ]}
+            >
+              {success ? "Scan Complete" : "Scan Failed"}
+            </Text>
+            {statusCode && (
+              <Text
+                style={[
+                  styles.statusCode,
+                  { color: success ? "#059669" : "#DC2626" },
+                ]}
+              >
+                HTTP {statusCode}
+              </Text>
+            )}
+          </View>
+        </View>
+
+        {error && (
+          <View
+            style={[
+              styles.errorBox,
+              {
+                backgroundColor: colors.muted,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+              Error
+            </Text>
+            <Text style={[styles.errorText, { color: colors.destructive }]}>
+              {error}
+            </Text>
+          </View>
+        )}
+
+        {hasItems && (
+          <View style={[styles.section, { backgroundColor: colors.card }]}>
+            <View style={styles.sectionHeader}>
+              <Feather name="package" size={16} color={colors.primary} />
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                Inventory Items ({items.length})
+              </Text>
+            </View>
+            {items.map((item, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.itemRow,
+                  i < items.length - 1 && {
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.itemName, { color: colors.foreground }]}
+                  numberOfLines={1}
+                >
+                  {item.name}
+                </Text>
+                {item.value ? (
+                  <View
+                    style={[
+                      styles.itemBadge,
+                      { backgroundColor: colors.secondary },
+                    ]}
+                  >
+                    <Text style={[styles.itemValue, { color: colors.primary }]}>
+                      {item.value}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        )}
+
+        {data !== undefined && (
+          <View style={[styles.section, { backgroundColor: colors.card }]}>
+            <View style={styles.sectionHeader}>
+              <Feather name="code" size={16} color={colors.mutedForeground} />
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                {hasItems ? "Raw Response" : "Server Response"}
+              </Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.rawContainer}
+            >
+              <Text style={[styles.rawText, { color: colors.foreground }]}>
+                {formatData(data)}
+              </Text>
+            </ScrollView>
+          </View>
+        )}
+      </ScrollView>
+
+      <View
+        style={[
+          styles.footer,
+          {
+            borderTopColor: colors.border,
+            backgroundColor: colors.card,
+            paddingBottom: bottomPad + 12,
+          },
+        ]}
+      >
+        <Pressable
+          style={({ pressed }) => [
+            styles.secondaryBtn,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.background,
+              opacity: pressed ? 0.75 : 1,
+            },
+          ]}
+          onPress={handleHome}
+        >
+          <Feather name="home" size={16} color={colors.foreground} />
+          <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>
+            Home
+          </Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [
+            styles.primaryBtn,
+            {
+              backgroundColor: colors.primary,
+              opacity: pressed ? 0.88 : 1,
+              flex: 1,
+            },
+          ]}
+          onPress={handleScanAgain}
+          testID="scan-again-button"
+        >
+          <Feather name="camera" size={16} color={colors.primaryForeground} />
+          <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
+            Scan Again
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  centered: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 36,
+    gap: 16,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    textAlign: "center",
+    fontFamily: "Inter_700Bold",
+  },
+  emptyDesc: {
+    fontSize: 14,
+    textAlign: "center",
+    lineHeight: 21,
+    fontFamily: "Inter_400Regular",
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    gap: 14,
+  },
+  statusCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+  },
+  statusIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statusText: {
+    flex: 1,
+    gap: 2,
+  },
+  statusTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+  },
+  statusCode: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+  },
+  errorBox: {
+    borderRadius: 12,
+    padding: 16,
+    gap: 6,
+    borderWidth: 1,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    fontFamily: "Inter_600SemiBold",
+  },
+  errorText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: "Inter_400Regular",
+  },
+  section: {
+    borderRadius: 14,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  itemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  itemName: {
+    fontSize: 14,
+    flex: 1,
+    fontFamily: "Inter_400Regular",
+  },
+  itemBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  itemValue: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  rawContainer: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  rawText: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: "Inter_400Regular",
+  },
+  footer: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  primaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  primaryBtnText: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  secondaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  secondaryBtnText: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+});

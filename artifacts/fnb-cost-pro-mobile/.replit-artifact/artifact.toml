@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "FNB Cost Pro Mobile"
+version = "1.0.0"
+id = "artifacts/fnb-cost-pro-mobile"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 18265
+
+[services.development]
+run = "pnpm --filter @workspace/fnb-cost-pro-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/fnb-cost-pro-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/fnb-cost-pro-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "18265"
+BASE_PATH = "/"
