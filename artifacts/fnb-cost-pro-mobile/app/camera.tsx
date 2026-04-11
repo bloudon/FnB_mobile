@@ -195,12 +195,7 @@ export default function CameraScreen() {
         <View
           style={[
             styles.controls,
-            {
-              paddingBottom:
-                Platform.OS === "web"
-                  ? 34
-                  : insets.bottom + 24,
-            },
+            { paddingBottom: insets.bottom + 24 },
           ]}
         >
           <Pressable

@@ -1,7 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -13,39 +12,48 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 
 const DEFAULT_URL = "https://app.fnbcostpro.com";
+const DEBOUNCE_MS = 600;
 
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { backendUrl, setBackendUrl } = useScan();
   const [inputValue, setInputValue] = useState(backendUrl);
-  const [isSaved, setIsSaved] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setInputValue(backendUrl);
   }, [backendUrl]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const topPad = Platform.OS === "web" ? 67 : 0;
 
-  const handleSave = async () => {
-    const trimmed = inputValue.trim();
-    if (!trimmed) {
-      Alert.alert("Invalid URL", "Please enter a valid backend URL.");
-      return;
-    }
+  const persistUrl = async (url: string) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    setSaveState("saving");
     try {
       await setBackendUrl(trimmed);
+      setSaveState("saved");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 2000);
+      setTimeout(() => setSaveState("idle"), 2000);
     } catch {
-      Alert.alert("Error", "Failed to save settings. Please try again.");
+      setSaveState("idle");
     }
+  };
+
+  const handleChangeText = (text: string) => {
+    setInputValue(text);
+    setSaveState("idle");
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      persistUrl(text);
+    }, DEBOUNCE_MS);
   };
 
   const handleReset = () => {
@@ -57,23 +65,26 @@ export default function SettingsScreen() {
         {
           text: "Reset",
           onPress: async () => {
-            await setBackendUrl(DEFAULT_URL);
+            if (debounceRef.current) clearTimeout(debounceRef.current);
             setInputValue(DEFAULT_URL);
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            await persistUrl(DEFAULT_URL);
           },
         },
       ]
     );
   };
 
-  const isDirty = inputValue.trim() !== backendUrl;
+  const saveIconName =
+    saveState === "saved" ? "check" : saveState === "saving" ? "loader" : "save";
+  const saveLabel =
+    saveState === "saved" ? "Saved" : saveState === "saving" ? "Saving..." : "Auto-saves as you type";
 
   return (
-    <KeyboardAwareScrollView
+    <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.content,
-        { paddingBottom: bottomPad + 24 },
+        { paddingTop: topPad + 8, paddingBottom: bottomPad + 24 },
       ]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
@@ -94,93 +105,71 @@ export default function SettingsScreen() {
             <Text style={[styles.fieldLabel, { color: colors.foreground }]}>
               Backend URL
             </Text>
+            <View style={[styles.savePill, {
+              backgroundColor: saveState === "saved" ? colors.secondary : colors.muted,
+            }]}>
+              <Feather
+                name={saveIconName}
+                size={11}
+                color={saveState === "saved" ? colors.primary : colors.mutedForeground}
+              />
+              <Text style={[styles.savePillText, {
+                color: saveState === "saved" ? colors.primary : colors.mutedForeground,
+              }]}>
+                {saveLabel}
+              </Text>
+            </View>
           </View>
+
           <TextInput
             style={[
               styles.input,
               {
                 backgroundColor: colors.muted,
-                borderColor: isDirty ? colors.primary : colors.border,
+                borderColor: saveState === "saved"
+                  ? colors.primary
+                  : inputValue !== backendUrl
+                  ? colors.accent
+                  : colors.border,
                 color: colors.foreground,
               },
             ]}
             value={inputValue}
-            onChangeText={(text) => {
-              setInputValue(text);
-              setIsSaved(false);
-            }}
+            onChangeText={handleChangeText}
             placeholder="https://app.fnbcostpro.com"
             placeholderTextColor={colors.mutedForeground}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="done"
-            onSubmitEditing={handleSave}
             testID="backend-url-input"
           />
+
           <Text style={[styles.fieldDesc, { color: colors.mutedForeground }]}>
-            The base URL for the FNB Cost Pro backend. Images are sent to{" "}
+            Images are sent to{" "}
             <Text style={{ color: colors.primary }}>
-              {inputValue.trim() || DEFAULT_URL}/verify-inventory
+              {(inputValue.trim() || DEFAULT_URL).replace(/\/$/, "")}/verify-inventory
             </Text>
           </Text>
         </View>
       </View>
 
-      <View style={styles.actions}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.saveBtn,
-            {
-              backgroundColor: isSaved
-                ? colors.success
-                : isDirty
-                ? colors.primary
-                : colors.muted,
-              opacity: pressed ? 0.88 : 1,
-            },
-          ]}
-          onPress={handleSave}
-          disabled={!isDirty && !isSaved}
-          testID="save-settings-button"
-        >
-          <Feather
-            name={isSaved ? "check" : "save"}
-            size={18}
-            color={isDirty || isSaved ? colors.primaryForeground : colors.mutedForeground}
-          />
-          <Text
-            style={[
-              styles.saveBtnText,
-              {
-                color:
-                  isDirty || isSaved
-                    ? colors.primaryForeground
-                    : colors.mutedForeground,
-              },
-            ]}
-          >
-            {isSaved ? "Saved" : "Save Changes"}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.resetBtn,
-            {
-              borderColor: colors.border,
-              backgroundColor: colors.background,
-              opacity: pressed ? 0.75 : 1,
-            },
-          ]}
-          onPress={handleReset}
-        >
-          <Feather name="rotate-ccw" size={16} color={colors.mutedForeground} />
-          <Text style={[styles.resetBtnText, { color: colors.mutedForeground }]}>
-            Reset to Default
-          </Text>
-        </Pressable>
-      </View>
+      <Pressable
+        style={({ pressed }) => [
+          styles.resetBtn,
+          {
+            borderColor: colors.border,
+            backgroundColor: colors.background,
+            opacity: pressed ? 0.75 : 1,
+          },
+        ]}
+        onPress={handleReset}
+      >
+        <Feather name="rotate-ccw" size={16} color={colors.mutedForeground} />
+        <Text style={[styles.resetBtnText, { color: colors.mutedForeground }]}>
+          Reset to Default
+        </Text>
+      </Pressable>
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
@@ -218,7 +207,7 @@ export default function SettingsScreen() {
           ))}
         </View>
       </View>
-    </KeyboardAwareScrollView>
+    </ScrollView>
   );
 }
 
@@ -228,7 +217,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    gap: 24,
+    gap: 20,
   },
   section: {
     gap: 10,
@@ -256,6 +245,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
+    flex: 1,
+  },
+  savePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  savePillText: {
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
   },
   input: {
     borderRadius: 10,
@@ -269,22 +271,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     fontFamily: "Inter_400Regular",
-  },
-  actions: {
-    gap: 10,
-  },
-  saveBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 16,
-    borderRadius: 12,
-  },
-  saveBtnText: {
-    fontSize: 16,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
   },
   resetBtn: {
     flexDirection: "row",
