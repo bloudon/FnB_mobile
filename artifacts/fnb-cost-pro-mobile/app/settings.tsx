@@ -150,7 +150,7 @@ export default function SettingsScreen() {
           <Text style={[styles.fieldDesc, { color: colors.mutedForeground }]}>
             Images are sent to{" "}
             <Text style={{ color: colors.primary }}>
-              {(inputValue.trim() || DEFAULT_URL).replace(/\/$/, "")}/verify-inventory
+              {(inputValue.trim() || DEFAULT_URL).replace(/\/$/, "")}/api/mobile/sweep-scan
             </Text>
           </Text>
         </View>
@@ -185,7 +185,7 @@ export default function SettingsScreen() {
         >
           {[
             { label: "App", value: "FNB Cost Pro Mobile" },
-            { label: "Endpoint", value: "/verify-inventory" },
+            { label: "Endpoint", value: "/api/mobile/sweep-scan" },
             { label: "Method", value: "POST (multipart/form-data)" },
             { label: "AI Model", value: "GPT-4o" },
           ].map(({ label, value }, i, arr) => (
@@ -220,6 +220,19 @@ export default function SettingsScreen() {
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
+          {user?.name ? (
+            <View style={[styles.infoRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+              <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>
+                Name
+              </Text>
+              <Text
+                style={[styles.infoValue, { color: colors.foreground }]}
+                numberOfLines={1}
+              >
+                {user.name}
+              </Text>
+            </View>
+          ) : null}
           {user ? (
             <View style={[styles.infoRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
               <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>

@@ -14,6 +14,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 
+type Confidence = "high" | "medium" | "low";
+
+type InventoryItem = {
+  name: string;
+  value: string;
+  confidence: Confidence | null;
+};
+
+const CONFIDENCE_COLORS: Record<Confidence, { bg: string; text: string }> = {
+  high: { bg: "#DCFCE7", text: "#166534" },
+  medium: { bg: "#FEF3C7", text: "#92400E" },
+  low: { bg: "#FEE2E2", text: "#991B1B" },
+};
+
 function formatData(data: unknown): string {
   try {
     if (typeof data === "string") return data;
@@ -23,7 +37,7 @@ function formatData(data: unknown): string {
   }
 }
 
-function renderInventoryItems(data: unknown): { hasItems: boolean; items: { name: string; value: string }[] } {
+function renderInventoryItems(data: unknown): { hasItems: boolean; items: InventoryItem[] } {
   if (!data || typeof data !== "object") return { hasItems: false, items: [] };
 
   const obj = data as Record<string, unknown>;
@@ -36,7 +50,7 @@ function renderInventoryItems(data: unknown): { hasItems: boolean; items: { name
 
   for (const candidate of candidates) {
     if (Array.isArray(candidate) && candidate.length > 0) {
-      const items = candidate.slice(0, 20).map((item: unknown) => {
+      const items = candidate.slice(0, 20).map((item: unknown): InventoryItem => {
         if (typeof item === "object" && item !== null) {
           const o = item as Record<string, unknown>;
           const name =
@@ -45,15 +59,31 @@ function renderInventoryItems(data: unknown): { hasItems: boolean; items: { name
             o["count"] ?? o["quantity"] ?? o["qty"] ?? o["amount"] ?? "";
           const unit = o["unit"] ?? o["uom"] ?? "";
           const value = [count, unit].filter(Boolean).join(" ") || "—";
-          return { name, value };
+          const raw = o["confidence"];
+          const confidence: Confidence | null =
+            raw === "high" || raw === "medium" || raw === "low" ? raw : null;
+          return { name, value, confidence };
         }
-        return { name: String(item), value: "" };
+        return { name: String(item), value: "", confidence: null };
       });
       return { hasItems: true, items };
     }
   }
 
   return { hasItems: false, items: [] };
+}
+
+function getFrameCount(data: unknown): number | null {
+  if (!data || typeof data !== "object") return null;
+  const fc = (data as Record<string, unknown>)["frameCount"];
+  return typeof fc === "number" ? fc : null;
+}
+
+function getNotes(data: unknown): string[] {
+  if (!data || typeof data !== "object") return [];
+  const n = (data as Record<string, unknown>)["notes"];
+  if (!Array.isArray(n)) return [];
+  return n.filter((x): x is string => typeof x === "string");
 }
 
 export default function ResultsScreen() {
@@ -107,6 +137,17 @@ export default function ResultsScreen() {
 
   const { success, statusCode, data, error } = lastResult;
   const { hasItems, items } = renderInventoryItems(data);
+  const frameCount = data !== undefined ? getFrameCount(data) : null;
+  const notes = data !== undefined ? getNotes(data) : [];
+
+  const metaParts: string[] = [];
+  if (frameCount !== null) {
+    metaParts.push(`${frameCount} ${frameCount === 1 ? "frame" : "frames"}`);
+  }
+  if (statusCode) {
+    metaParts.push(`HTTP ${statusCode}`);
+  }
+  const metaLine = metaParts.join(" · ");
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -148,16 +189,16 @@ export default function ResultsScreen() {
             >
               {success ? "Scan Complete" : "Scan Failed"}
             </Text>
-            {statusCode && (
+            {metaLine ? (
               <Text
                 style={[
-                  styles.statusCode,
+                  styles.statusMeta,
                   { color: success ? "#059669" : "#DC2626" },
                 ]}
               >
-                HTTP {statusCode}
+                {metaLine}
               </Text>
-            )}
+            ) : null}
           </View>
         </View>
 
@@ -205,18 +246,67 @@ export default function ResultsScreen() {
                 >
                   {item.name}
                 </Text>
-                {item.value ? (
-                  <View
-                    style={[
-                      styles.itemBadge,
-                      { backgroundColor: colors.secondary },
-                    ]}
-                  >
-                    <Text style={[styles.itemValue, { color: colors.primary }]}>
-                      {item.value}
-                    </Text>
-                  </View>
-                ) : null}
+                <View style={styles.itemRight}>
+                  {item.value ? (
+                    <View
+                      style={[styles.itemBadge, { backgroundColor: colors.secondary }]}
+                    >
+                      <Text style={[styles.itemValue, { color: colors.primary }]}>
+                        {item.value}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {item.confidence ? (
+                    <View
+                      style={[
+                        styles.confidenceBadge,
+                        { backgroundColor: CONFIDENCE_COLORS[item.confidence].bg },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.confidenceText,
+                          { color: CONFIDENCE_COLORS[item.confidence].text },
+                        ]}
+                      >
+                        {item.confidence.toUpperCase()}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {notes.length > 0 && (
+          <View style={[styles.section, { backgroundColor: colors.card }]}>
+            <View style={styles.sectionHeader}>
+              <Feather name="info" size={16} color={colors.accent} />
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                Notes ({notes.length})
+              </Text>
+            </View>
+            {notes.map((note, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.noteRow,
+                  i < notes.length - 1 && {
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+              >
+                <Feather
+                  name="minus"
+                  size={12}
+                  color={colors.mutedForeground}
+                  style={{ marginTop: 3 }}
+                />
+                <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
+                  {note}
+                </Text>
               </View>
             ))}
           </View>
@@ -338,14 +428,14 @@ const styles = StyleSheet.create({
   },
   statusText: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   statusTitle: {
     fontSize: 17,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
   },
-  statusCode: {
+  statusMeta: {
     fontSize: 13,
     fontFamily: "Inter_500Medium",
   },
@@ -402,6 +492,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: "Inter_400Regular",
   },
+  itemRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   itemBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -411,6 +506,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
+  },
+  confidenceBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  confidenceText: {
+    fontSize: 10,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.3,
+  },
+  noteRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: "Inter_400Regular",
   },
   rawContainer: {
     paddingHorizontal: 16,

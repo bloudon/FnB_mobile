@@ -8,8 +8,10 @@ import { router } from "expo-router";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -19,6 +21,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 
+const MAX_FRAMES = 5;
+
 export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -27,18 +31,23 @@ export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
   const [isUploading, setIsUploading] = useState(false);
+  const [frames, setFrames] = useState<string[]>([]);
   const cameraRef = useRef<CameraView>(null);
 
-  const uploadImage = async (uri: string) => {
+  const frameCount = frames.length;
+  const atMax = frameCount >= MAX_FRAMES;
+
+  const sweepImages = async (uris: string[]) => {
     setIsUploading(true);
     let navigateToResults = false;
     try {
-      const file = new File(uri);
       const formData = new FormData();
-      formData.append("image", file);
+      for (let i = 0; i < uris.length; i++) {
+        const file = new File(uris[i]);
+        formData.append(`images[${i}]`, file);
+      }
 
-      const url = `${backendUrl}/verify-inventory`;
-
+      const url = `${backendUrl}/api/mobile/sweep-scan`;
       const headers: Record<string, string> = {};
       const authToken = await getToken();
       if (authToken) {
@@ -80,58 +89,136 @@ export default function CameraScreen() {
     } finally {
       setIsUploading(false);
       if (navigateToResults) {
+        setFrames([]);
         router.push("/results");
       }
     }
   };
 
   const handleCapture = async () => {
-    if (!cameraRef.current || isUploading) return;
+    if (!cameraRef.current || isUploading || atMax) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const photo = await cameraRef.current.takePictureAsync({
       quality: 0.8,
       skipProcessing: false,
     });
-    if (photo) await uploadImage(photo.uri);
+    if (photo) {
+      setFrames((prev) => [...prev, photo.uri]);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
   };
 
   const handleLibrary = async () => {
-    if (isUploading) return;
+    if (isUploading || atMax) return;
+    const maxAdd = MAX_FRAMES - frameCount;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       quality: 0.8,
       allowsEditing: false,
+      allowsMultipleSelection: true,
+      selectionLimit: maxAdd,
     });
-    if (!result.canceled && result.assets[0]) {
-      await uploadImage(result.assets[0].uri);
+    if (!result.canceled && result.assets.length > 0) {
+      setFrames((prev) =>
+        [...prev, ...result.assets.map((a) => a.uri)].slice(0, MAX_FRAMES)
+      );
     }
   };
 
+  const handleRemoveFrame = (index: number) => {
+    setFrames((prev) => prev.filter((_, i) => i !== index));
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const handleSweep = () => {
+    if (frameCount === 0 || isUploading) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    sweepImages(frames);
+  };
+
+  const ThumbStrip = () => (
+    <ScrollView
+      horizontal
+      style={styles.thumbStrip}
+      contentContainerStyle={styles.thumbContent}
+      showsHorizontalScrollIndicator={false}
+    >
+      {frames.map((uri, i) => (
+        <View key={i} style={styles.thumbWrap}>
+          <Image source={{ uri }} style={styles.thumb} />
+          <Pressable
+            style={styles.removeBtn}
+            onPress={() => handleRemoveFrame(i)}
+            hitSlop={6}
+          >
+            <Feather name="x" size={10} color="#fff" />
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
+  );
+
   if (Platform.OS === "web") {
     return (
-      <View style={[styles.centered, { backgroundColor: colors.background }]}>
-        <View style={[styles.iconCircle, { backgroundColor: colors.muted }]}>
-          <Feather name="camera-off" size={40} color={colors.mutedForeground} />
-        </View>
-        <Text style={[styles.permTitle, { color: colors.foreground }]}>
-          Camera unavailable on web
-        </Text>
-        <Text style={[styles.permSubtitle, { color: colors.mutedForeground }]}>
-          Use the photo library to upload an inventory image
-        </Text>
-        <Pressable
-          style={({ pressed }) => [
-            styles.actionBtn,
-            { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
-          ]}
-          onPress={handleLibrary}
-        >
-          <Feather name="image" size={18} color={colors.primaryForeground} />
-          <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>
-            Choose from Library
+      <View style={[styles.root, { backgroundColor: colors.background }]}>
+        <View style={styles.centered}>
+          <View style={[styles.iconCircle, { backgroundColor: colors.muted }]}>
+            <Feather name="camera-off" size={40} color={colors.mutedForeground} />
+          </View>
+          <Text style={[styles.permTitle, { color: colors.foreground }]}>
+            Camera unavailable on web
           </Text>
-        </Pressable>
+          <Text style={[styles.permSubtitle, { color: colors.mutedForeground }]}>
+            Use the photo library to upload up to {MAX_FRAMES} inventory images
+          </Text>
+          <Pressable
+            style={({ pressed }) => [
+              styles.actionBtn,
+              {
+                backgroundColor: colors.primary,
+                opacity: pressed || isUploading || atMax ? 0.6 : 1,
+              },
+            ]}
+            onPress={handleLibrary}
+            disabled={isUploading || atMax}
+          >
+            <Feather name="image" size={18} color={colors.primaryForeground} />
+            <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>
+              {atMax
+                ? `${MAX_FRAMES}/${MAX_FRAMES} frames added`
+                : `Choose from Library (${frameCount}/${MAX_FRAMES})`}
+            </Text>
+          </Pressable>
+        </View>
+
+        {frameCount > 0 && (
+          <View style={styles.webFrameArea}>
+            <ThumbStrip />
+            <Pressable
+              style={({ pressed }) => [
+                styles.webScanBtn,
+                {
+                  backgroundColor: colors.primary,
+                  opacity: pressed || isUploading ? 0.8 : 1,
+                },
+              ]}
+              onPress={handleSweep}
+              disabled={isUploading}
+            >
+              {isUploading ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Feather name="send" size={18} color="#fff" />
+                  <Text style={styles.webScanBtnText}>
+                    Scan {frameCount} {frameCount === 1 ? "Frame" : "Frames"}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        )}
       </View>
     );
   }
@@ -146,85 +233,145 @@ export default function CameraScreen() {
 
   if (!permission.granted) {
     return (
-      <View style={[styles.centered, { backgroundColor: colors.background }]}>
-        <View style={[styles.iconCircle, { backgroundColor: colors.secondary }]}>
-          <Feather name="camera" size={40} color={colors.primary} />
-        </View>
-        <Text style={[styles.permTitle, { color: colors.foreground }]}>
-          Camera Access Required
-        </Text>
-        <Text style={[styles.permSubtitle, { color: colors.mutedForeground }]}>
-          Allow camera access to scan inventory items with your device camera.
-        </Text>
-        {permission.canAskAgain ? (
+      <View style={[styles.root, { backgroundColor: colors.background }]}>
+        <View style={styles.centered}>
+          <View style={[styles.iconCircle, { backgroundColor: colors.secondary }]}>
+            <Feather name="camera" size={40} color={colors.primary} />
+          </View>
+          <Text style={[styles.permTitle, { color: colors.foreground }]}>
+            Camera Access Required
+          </Text>
+          <Text style={[styles.permSubtitle, { color: colors.mutedForeground }]}>
+            Allow camera access to scan inventory items with your device camera.
+          </Text>
+          {permission.canAskAgain ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.actionBtn,
+                { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
+              ]}
+              onPress={requestPermission}
+            >
+              <Feather name="camera" size={18} color={colors.primaryForeground} />
+              <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>
+                Allow Camera Access
+              </Text>
+            </Pressable>
+          ) : (
+            <View style={[styles.deniedBox, { backgroundColor: colors.muted }]}>
+              <Text style={[styles.deniedText, { color: colors.mutedForeground }]}>
+                Camera permission was denied. Enable it in your device Settings to continue.
+              </Text>
+            </View>
+          )}
           <Pressable
-            style={({ pressed }) => [
-              styles.actionBtn,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
-            ]}
-            onPress={requestPermission}
+            style={[styles.libraryLink, (isUploading || atMax) && { opacity: 0.5 }]}
+            onPress={handleLibrary}
+            disabled={isUploading || atMax}
           >
-            <Feather name="camera" size={18} color={colors.primaryForeground} />
-            <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>
-              Allow Camera Access
+            <Text style={[styles.libraryLinkText, { color: colors.primary }]}>
+              {atMax ? `${MAX_FRAMES}/${MAX_FRAMES} frames` : "Choose from Library instead"}
             </Text>
           </Pressable>
-        ) : (
-          <View style={[styles.deniedBox, { backgroundColor: colors.muted }]}>
-            <Text style={[styles.deniedText, { color: colors.mutedForeground }]}>
-              Camera permission was denied. Enable it in your device Settings to continue.
-            </Text>
+        </View>
+
+        {frameCount > 0 && (
+          <View style={styles.webFrameArea}>
+            <ThumbStrip />
+            <Pressable
+              style={({ pressed }) => [
+                styles.webScanBtn,
+                {
+                  backgroundColor: colors.primary,
+                  opacity: pressed || isUploading ? 0.8 : 1,
+                },
+              ]}
+              onPress={handleSweep}
+              disabled={isUploading}
+            >
+              <Feather name="send" size={18} color="#fff" />
+              <Text style={styles.webScanBtnText}>
+                Scan {frameCount} {frameCount === 1 ? "Frame" : "Frames"}
+              </Text>
+            </Pressable>
           </View>
         )}
-        <Pressable style={styles.libraryLink} onPress={handleLibrary}>
-          <Text style={[styles.libraryLinkText, { color: colors.primary }]}>
-            Choose from Library instead
-          </Text>
-        </Pressable>
       </View>
     );
   }
+
+  const scanHint =
+    frameCount === 0
+      ? "Position inventory within the frame"
+      : atMax
+      ? `${MAX_FRAMES}/${MAX_FRAMES} frames — tap Scan to analyse`
+      : `${frameCount}/${MAX_FRAMES} frames — tap to add another`;
 
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={styles.camera} facing={facing}>
         <View style={styles.overlay}>
+          {frameCount > 0 && (
+            <View style={styles.framePill}>
+              <Feather name="layers" size={12} color="#fff" />
+              <Text style={styles.framePillText}>
+                {frameCount}/{MAX_FRAMES} frames
+              </Text>
+            </View>
+          )}
           <View style={styles.scanFrame}>
             <View style={[styles.corner, styles.topLeft]} />
             <View style={[styles.corner, styles.topRight]} />
             <View style={[styles.corner, styles.bottomLeft]} />
             <View style={[styles.corner, styles.bottomRight]} />
           </View>
-          <Text style={styles.scanHint}>
-            Position inventory within the frame
-          </Text>
+          <Text style={styles.scanHint}>{scanHint}</Text>
         </View>
 
         {isUploading && (
           <View style={styles.uploadingOverlay}>
             <View style={styles.uploadingCard}>
               <ActivityIndicator size="large" color="#1B4332" />
-              <Text style={styles.uploadingTitle}>Analyzing inventory...</Text>
+              <Text style={styles.uploadingTitle}>
+                Analysing {frameCount} {frameCount === 1 ? "frame" : "frames"}…
+              </Text>
               <Text style={styles.uploadingSubtitle}>
-                GPT-4o is processing your image
+                GPT-4o is processing your images
               </Text>
             </View>
           </View>
         )}
 
-        <View
-          style={[
-            styles.controls,
-            { paddingBottom: insets.bottom + 24 },
-          ]}
-        >
+        {frameCount > 0 && !isUploading && (
+          <ScrollView
+            horizontal
+            style={styles.nativeThumbStrip}
+            contentContainerStyle={styles.thumbContent}
+            showsHorizontalScrollIndicator={false}
+          >
+            {frames.map((uri, i) => (
+              <View key={i} style={styles.thumbWrap}>
+                <Image source={{ uri }} style={styles.thumb} />
+                <Pressable
+                  style={styles.removeBtn}
+                  onPress={() => handleRemoveFrame(i)}
+                  hitSlop={6}
+                >
+                  <Feather name="x" size={10} color="#fff" />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+
+        <View style={[styles.controls, { paddingBottom: insets.bottom + 24 }]}>
           <Pressable
             style={({ pressed }) => [
               styles.sideBtn,
-              { opacity: pressed || isUploading ? 0.6 : 1 },
+              { opacity: pressed || isUploading || atMax ? 0.5 : 1 },
             ]}
             onPress={handleLibrary}
-            disabled={isUploading}
+            disabled={isUploading || atMax}
             testID="library-button"
           >
             <Feather name="image" size={22} color="white" />
@@ -234,16 +381,38 @@ export default function CameraScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.captureBtn,
-              { opacity: pressed || isUploading ? 0.7 : 1 },
+              { opacity: pressed || isUploading || atMax ? 0.5 : 1 },
             ]}
             onPress={handleCapture}
-            disabled={isUploading}
+            disabled={isUploading || atMax}
             testID="capture-button"
           >
-            <View style={styles.captureBtnInner} />
+            <View
+              style={[
+                styles.captureBtnInner,
+                atMax && { backgroundColor: "rgba(255,255,255,0.4)" },
+              ]}
+            />
           </Pressable>
 
-          <View style={styles.sidePlaceholder} />
+          {frameCount > 0 ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.sideBtn,
+                { opacity: pressed || isUploading ? 0.7 : 1 },
+              ]}
+              onPress={handleSweep}
+              disabled={isUploading}
+              testID="sweep-button"
+            >
+              <Feather name="send" size={22} color="#D97706" />
+              <Text style={[styles.sideBtnLabel, { color: "#D97706" }]}>
+                Scan ({frameCount})
+              </Text>
+            </Pressable>
+          ) : (
+            <View style={styles.sidePlaceholder} />
+          )}
         </View>
       </CameraView>
     </View>
@@ -251,6 +420,9 @@ export default function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: "#000",
@@ -317,11 +489,79 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_500Medium",
   },
+  webFrameArea: {
+    paddingBottom: 24,
+    gap: 12,
+  },
+  thumbStrip: {
+    backgroundColor: "rgba(0,0,0,0.08)",
+    paddingVertical: 8,
+  },
+  nativeThumbStrip: {
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingVertical: 8,
+  },
+  thumbContent: {
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  thumbWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  thumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+  },
+  removeBtn: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  webScanBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginHorizontal: 16,
+    paddingVertical: 16,
+    borderRadius: 14,
+  },
+  webScanBtnText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#fff",
+    fontFamily: "Inter_700Bold",
+  },
   overlay: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     gap: 20,
+  },
+  framePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  framePillText: {
+    color: "#fff",
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
   },
   scanFrame: {
     width: 270,
@@ -385,6 +625,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#111827",
     fontFamily: "Inter_700Bold",
+    textAlign: "center",
   },
   uploadingSubtitle: {
     fontSize: 13,

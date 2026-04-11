@@ -15,6 +15,9 @@ const USER_KEY = "@fnb_auth_user";
 
 export interface AuthUser {
   email: string;
+  name?: string;
+  userId?: string;
+  companyId?: string;
 }
 
 interface AuthContextValue {
@@ -77,7 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const response = await fetch("https://app.fnbcostpro.com/api/auth/login", {
+    const response = await fetch("https://app.fnbcostpro.com/api/mobile/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
@@ -100,18 +103,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const data = await response.json() as Record<string, unknown>;
 
-    const session =
-      typeof data.session === "object" && data.session !== null
-        ? data.session as Record<string, unknown>
-        : null;
-
     const authToken =
       typeof data.token === "string"
         ? data.token
         : typeof data.access_token === "string"
         ? data.access_token
-        : typeof session?.access_token === "string"
-        ? session.access_token
         : null;
 
     if (!authToken) {
@@ -120,6 +116,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const authUser: AuthUser = {
       email: typeof data.email === "string" ? data.email : email,
+      name: typeof data.name === "string" ? data.name : undefined,
+      userId: typeof data.userId === "string" ? data.userId : undefined,
+      companyId: typeof data.companyId === "string" ? data.companyId : undefined,
     };
 
     await Promise.all([
@@ -143,8 +142,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return secureGet(TOKEN_KEY);
   }, [token]);
 
-  // Keep the shared api-client-react fetch utility wired to the current token
-  // and handle 401 responses centrally by triggering logout
   useEffect(() => {
     setAuthTokenGetter(() => secureGet(TOKEN_KEY));
     return () => {
