@@ -1,35 +1,118 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Animated,
   Image,
+  Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
+import { useScan } from "@/context/ScanContext";
+import { useActiveSessions, type ActiveSession } from "@/hooks/useActiveSessions";
+import { useDashboard, type DashboardScan } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
 
 const logo = require("../../assets/images/fnb-logo.png");
 
-const FEATURES = [
-  { icon: "camera" as const, label: "Live Camera", desc: "Capture directly" },
-  { icon: "image" as const, label: "Photo Library", desc: "Upload existing" },
-  { icon: "cpu" as const, label: "AI Analysis", desc: "GPT-4o powered" },
-];
+function greeting(name?: string): string {
+  const hour = new Date().getHours();
+  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  return name ? `Good ${part}, ${name.split(" ")[0]}` : `Good ${part}`;
+}
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "Yesterday";
+  return `${days}d ago`;
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function SkeletonLine({
+  width,
+  height = 14,
+  style,
+}: {
+  width: number | `${number}%`;
+  height?: number;
+  style?: object;
+}) {
+  const anim = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
+
+  return (
+    <Animated.View
+      style={[
+        { width, height, borderRadius: 6, backgroundColor: "#E5E7EB", opacity: anim },
+        style,
+      ]}
+    />
+  );
+}
 
 export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { selectedSessionId, setSelectedSessionId } = useScan();
+  const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
+  const { sessions, isLoading: sessLoading, refetch: refetchSessions } = useActiveSessions();
+  const [showPicker, setShowPicker] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const isLoading = dashLoading || sessLoading;
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([refetchDash(), refetchSessions()]);
+    setRefreshing(false);
+  };
 
   const handleScan = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (sessions.length > 0) {
+      setShowPicker(true);
+    } else {
+      setSelectedSessionId(null);
+      router.push("/camera");
+    }
+  };
+
+  const handlePickSession = (session: ActiveSession | null) => {
+    setShowPicker(false);
+    setSelectedSessionId(session?.id ?? null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push("/camera");
   };
 
@@ -37,15 +120,15 @@ export default function HomeScreen() {
     router.push("/settings");
   };
 
+  const businessName = dashboard?.businessName;
+  const locationName = dashboard?.locationName;
+  const recentScans: DashboardScan[] = dashboard?.recentScans ?? [];
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
         <View style={styles.headerRow}>
-          <Image
-            source={logo}
-            style={styles.logo}
-            resizeMode="contain"
-          />
+          <Image source={logo} style={styles.logo} resizeMode="contain" />
           <Pressable
             style={styles.settingsBtn}
             onPress={handleSettings}
@@ -58,75 +141,264 @@ export default function HomeScreen() {
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: bottomPad + 24 },
-        ]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 24 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
       >
-        <View style={[styles.heroCard, { backgroundColor: colors.card }]}>
-          <View style={[styles.heroIcon, { backgroundColor: colors.secondary }]}>
-            <Feather name="box" size={48} color={colors.primary} />
-          </View>
-          <Text style={[styles.heroTitle, { color: colors.foreground }]}>
-            Scan Inventory
+        <View style={[styles.greetingCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.greetingText, { color: colors.foreground }]}>
+            {greeting(user?.name)}
           </Text>
-          <Text style={[styles.heroDesc, { color: colors.mutedForeground }]}>
-            Point your camera at shelves, storage areas, or delivery invoices.
-            GPT-4o will count and categorize your inventory instantly.
-          </Text>
+          {isLoading ? (
+            <View style={{ gap: 8, marginTop: 4 }}>
+              <SkeletonLine width="60%" height={16} />
+              <SkeletonLine width="40%" height={13} />
+            </View>
+          ) : businessName ? (
+            <>
+              <Text style={[styles.businessName, { color: colors.primary }]}>
+                {businessName}
+              </Text>
+              {locationName ? (
+                <View style={styles.locationRow}>
+                  <Feather name="map-pin" size={13} color={colors.mutedForeground} />
+                  <Text style={[styles.locationText, { color: colors.mutedForeground }]}>
+                    {locationName}
+                  </Text>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <Text style={[styles.businessName, { color: colors.mutedForeground }]}>
+              {user?.email ?? ""}
+            </Text>
+          )}
         </View>
 
-        <View style={styles.features}>
-          {FEATURES.map((f) => (
-            <View
-              key={f.label}
-              style={[
-                styles.featureCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <View
-                style={[styles.featureIcon, { backgroundColor: colors.secondary }]}
-              >
-                <Feather name={f.icon} size={20} color={colors.primary} />
+        {sessLoading ? (
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.sectionHeader}>
+              <SkeletonLine width={120} height={14} />
+            </View>
+            <SkeletonLine width="80%" height={13} style={{ marginTop: 8 }} />
+          </View>
+        ) : sessions.length > 0 ? (
+          <View style={[styles.sectionCard, styles.sessionCard, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionTitleRow}>
+                <View style={styles.activeDot} />
+                <Text style={[styles.sectionTitle, { color: "#92400E" }]}>
+                  Active Sessions ({sessions.length})
+                </Text>
               </View>
-              <Text style={[styles.featureLabel, { color: colors.foreground }]}>
-                {f.label}
-              </Text>
-              <Text style={[styles.featureDesc, { color: colors.mutedForeground }]}>
-                {f.desc}
+              <Text style={[styles.sectionHint, { color: "#B45309" }]}>
+                Tap to scan into a session
               </Text>
             </View>
-          ))}
+            {sessions.map((s, i) => (
+              <Pressable
+                key={s.id}
+                style={({ pressed }) => [
+                  styles.sessionRow,
+                  i < sessions.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
+                  pressed && { opacity: 0.7 },
+                  selectedSessionId === s.id && styles.sessionRowSelected,
+                ]}
+                onPress={() => {
+                  setSelectedSessionId(s.id);
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+                testID={`session-row-${s.id}`}
+              >
+                <View style={styles.sessionRowLeft}>
+                  <Feather
+                    name={selectedSessionId === s.id ? "check-circle" : "clock"}
+                    size={16}
+                    color={selectedSessionId === s.id ? "#059669" : "#D97706"}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.sessionName, { color: "#78350F" }]} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={[styles.sessionMeta, { color: "#B45309" }]}>
+                      Started {timeAgo(s.startedAt)} · {s.scanCount} {s.scanCount === 1 ? "scan" : "scans"}
+                    </Text>
+                  </View>
+                </View>
+                {selectedSessionId === s.id && (
+                  <View style={styles.selectedBadge}>
+                    <Text style={styles.selectedBadgeText}>Selected</Text>
+                  </View>
+                )}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              Recent Scans
+            </Text>
+          </View>
+
+          {dashLoading ? (
+            <View style={{ gap: 14 }}>
+              {[0, 1, 2].map((i) => (
+                <View key={i} style={styles.scanRowSkeleton}>
+                  <SkeletonLine width={120} height={14} />
+                  <SkeletonLine width={70} height={12} style={{ marginTop: 6 }} />
+                </View>
+              ))}
+            </View>
+          ) : recentScans.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Feather name="inbox" size={28} color={colors.mutedForeground} />
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                No scans yet. Tap Scan Inventory to get started.
+              </Text>
+            </View>
+          ) : (
+            recentScans.map((scan, i) => (
+              <View
+                key={scan.id}
+                style={[
+                  styles.scanRow,
+                  i < recentScans.length - 1 && {
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={[styles.scanIcon, { backgroundColor: colors.secondary }]}>
+                  <Feather name="camera" size={14} color={colors.primary} />
+                </View>
+                <View style={styles.scanRowContent}>
+                  <Text style={[styles.scanRowTitle, { color: colors.foreground }]} numberOfLines={1}>
+                    {scan.sessionName ?? "Standalone scan"}
+                  </Text>
+                  <Text style={[styles.scanRowMeta, { color: colors.mutedForeground }]}>
+                    {scan.frameCount} {scan.frameCount === 1 ? "frame" : "frames"} · {scan.itemCount} items · {timeAgo(scan.createdAt)}
+                  </Text>
+                </View>
+                <Text style={[styles.scanTime, { color: colors.mutedForeground }]}>
+                  {formatTime(scan.createdAt)}
+                </Text>
+              </View>
+            ))
+          )}
         </View>
 
         <Pressable
           style={({ pressed }) => [
             styles.scanBtn,
-            { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
+            {
+              backgroundColor: selectedSessionId ? "#D97706" : colors.primary,
+              opacity: pressed ? 0.88 : 1,
+            },
           ]}
           onPress={handleScan}
           testID="scan-inventory-button"
         >
-          <Feather name="camera" size={22} color={colors.primaryForeground} />
-          <Text style={[styles.scanBtnText, { color: colors.primaryForeground }]}>
-            Scan Inventory
+          <Feather name="camera" size={22} color="#fff" />
+          <Text style={styles.scanBtnText}>
+            {selectedSessionId
+              ? `Scan into Session`
+              : sessions.length > 0
+              ? "Scan Inventory"
+              : "Scan Inventory"}
           </Text>
         </Pressable>
 
-        <Text style={[styles.hint, { color: colors.mutedForeground }]}>
-          Tap to open the camera or choose a photo from your library
-        </Text>
+        {selectedSessionId && sessions.length > 0 && (() => {
+          const sel = sessions.find((s) => s.id === selectedSessionId);
+          return sel ? (
+            <View style={styles.sessionBanner}>
+              <Feather name="check-circle" size={14} color="#059669" />
+              <Text style={[styles.sessionBannerText, { color: "#065F46" }]} numberOfLines={1}>
+                Session: {sel.name}
+              </Text>
+              <Pressable
+                onPress={() => setSelectedSessionId(null)}
+                hitSlop={8}
+                style={{ marginLeft: "auto" }}
+              >
+                <Feather name="x" size={14} color="#6B7280" />
+              </Pressable>
+            </View>
+          ) : null;
+        })()}
       </ScrollView>
+
+      <Modal
+        visible={showPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowPicker(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowPicker(false)}>
+          <Pressable style={[styles.modalSheet, { backgroundColor: colors.card }]}>
+            <View style={styles.modalHandle} />
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              Select Inventory Session
+            </Text>
+            <Text style={[styles.modalSubtitle, { color: colors.mutedForeground }]}>
+              Choose a session to group this scan, or scan without one.
+            </Text>
+
+            <View style={styles.modalList}>
+              {sessions.map((s, i) => (
+                <Pressable
+                  key={s.id}
+                  style={({ pressed }) => [
+                    styles.modalSessionRow,
+                    { borderColor: colors.border },
+                    i < sessions.length - 1 && { marginBottom: 10 },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                  onPress={() => handlePickSession(s)}
+                  testID={`picker-session-${s.id}`}
+                >
+                  <View style={[styles.modalSessionIcon, { backgroundColor: "#FFFBEB" }]}>
+                    <Feather name="layers" size={18} color="#D97706" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.modalSessionName, { color: colors.foreground }]} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={[styles.modalSessionMeta, { color: colors.mutedForeground }]}>
+                      {s.scanCount} {s.scanCount === 1 ? "scan" : "scans"} · started {timeAgo(s.startedAt)}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.noSessionBtn,
+                { borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
+              ]}
+              onPress={() => handlePickSession(null)}
+              testID="picker-no-session"
+            >
+              <Feather name="camera" size={18} color={colors.mutedForeground} />
+              <Text style={[styles.noSessionText, { color: colors.mutedForeground }]}>
+                Scan without a session
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
+  root: { flex: 1 },
   header: {
     backgroundColor: "#0A0A0A",
     paddingHorizontal: 16,
@@ -137,10 +409,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  logo: {
-    width: 180,
-    height: 60,
-  },
+  logo: { width: 160, height: 52 },
   settingsBtn: {
     width: 40,
     height: 40,
@@ -149,74 +418,155 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  scroll: {
-    flex: 1,
+  scroll: { flex: 1 },
+  scrollContent: { padding: 16, gap: 14 },
+
+  greetingCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 18,
+    gap: 4,
   },
-  scrollContent: {
-    padding: 20,
-    gap: 16,
-  },
-  heroCard: {
-    borderRadius: 16,
-    padding: 28,
-    alignItems: "center",
-    gap: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  heroIcon: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  heroTitle: {
-    fontSize: 24,
+  greetingText: {
+    fontSize: 20,
     fontWeight: "700",
-    textAlign: "center",
     fontFamily: "Inter_700Bold",
   },
-  heroDesc: {
+  businessName: {
     fontSize: 15,
-    textAlign: "center",
-    lineHeight: 22,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    marginTop: 2,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
+  },
+  locationText: {
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
   },
-  features: {
+
+  sectionCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  sessionCard: {},
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+    gap: 2,
+  },
+  sectionTitleRow: {
     flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  activeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#10B981",
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  sectionHint: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+
+  sessionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     gap: 10,
   },
-  featureCard: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 14,
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
+  sessionRowSelected: {
+    backgroundColor: "#ECFDF5",
   },
-  featureIcon: {
-    width: 40,
-    height: 40,
+  sessionRowLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  sessionName: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  sessionMeta: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  selectedBadge: {
+    backgroundColor: "#D1FAE5",
     borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  selectedBadgeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#065F46",
+  },
+
+  scanRowSkeleton: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    gap: 10,
+  },
+  emptyText: {
+    fontSize: 13,
+    textAlign: "center",
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
+  },
+  scanRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  scanIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
   },
-  featureLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    textAlign: "center",
-    fontFamily: "Inter_600SemiBold",
+  scanRowContent: { flex: 1 },
+  scanRowTitle: {
+    fontSize: 14,
+    fontWeight: "500",
+    fontFamily: "Inter_500Medium",
   },
-  featureDesc: {
-    fontSize: 10,
-    textAlign: "center",
+  scanRowMeta: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  scanTime: {
+    fontSize: 12,
     fontFamily: "Inter_400Regular",
   },
+
   scanBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -230,11 +580,98 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
+    color: "#fff",
   },
-  hint: {
+
+  sessionBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    marginTop: -6,
+  },
+  sessionBannerText: {
+    flex: 1,
     fontSize: 13,
-    textAlign: "center",
+    fontFamily: "Inter_500Medium",
+  },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 36,
+    paddingTop: 12,
+    gap: 4,
+  },
+  modalHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#D1D5DB",
+    alignSelf: "center",
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    marginBottom: 4,
+  },
+  modalSubtitle: {
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
-    paddingHorizontal: 16,
+    lineHeight: 19,
+    marginBottom: 16,
+  },
+  modalList: { gap: 10 },
+  modalSessionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    gap: 12,
+  },
+  modalSessionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalSessionName: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  modalSessionMeta: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  noSessionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginTop: 6,
+  },
+  noSessionText: {
+    fontSize: 15,
+    fontFamily: "Inter_500Medium",
   },
 });

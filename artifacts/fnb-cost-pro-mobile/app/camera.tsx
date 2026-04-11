@@ -26,7 +26,7 @@ const MAX_FRAMES = 5;
 export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { backendUrl, setLastResult } = useScan();
+  const { backendUrl, setLastResult, selectedSessionId } = useScan();
   const { getToken, logout } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
@@ -45,6 +45,9 @@ export default function CameraScreen() {
       for (let i = 0; i < uris.length; i++) {
         const file = new File(uris[i]);
         formData.append(`images[${i}]`, file);
+      }
+      if (selectedSessionId) {
+        formData.append("sessionId", selectedSessionId);
       }
 
       const url = `${backendUrl}/api/mobile/sweep-scan`;

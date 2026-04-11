@@ -1,0 +1,46 @@
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { useScan } from "@/context/ScanContext";
+
+export interface ActiveSession {
+  id: string;
+  name: string;
+  startedAt: string;
+  scanCount: number;
+}
+
+export function useActiveSessions() {
+  const { getToken } = useAuth();
+  const { backendUrl } = useScan();
+  const [sessions, setSessions] = useState<ActiveSession[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchSessions = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`${backendUrl}/api/mobile/sessions/active`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const json = (await res.json()) as unknown;
+        setSessions(Array.isArray(json) ? (json as ActiveSession[]) : []);
+      } else {
+        setSessions([]);
+      }
+    } catch {
+      setSessions([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getToken, backendUrl]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchSessions();
+    }, [fetchSessions])
+  );
+
+  return { sessions, isLoading, refetch: fetchSessions };
+}
