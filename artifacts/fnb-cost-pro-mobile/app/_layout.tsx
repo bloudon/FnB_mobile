@@ -6,7 +6,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Redirect, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -14,6 +14,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ScanProvider } from "@/context/ScanContext";
 
 SplashScreen.preventAutoHideAsync();
@@ -35,23 +36,45 @@ const HEADER_OPTIONS = {
   headerBackTitle: "Back",
 } as const;
 
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const { user, isLoading } = useAuth();
+  const segments = useSegments();
+
+  const isOnLoginScreen = segments[0] === "login";
+
+  if (isLoading) return null;
+
+  if (!user && !isOnLoginScreen) {
+    return <Redirect href="/login" />;
+  }
+
+  if (user && isOnLoginScreen) {
+    return <Redirect href="/" />;
+  }
+
+  return <>{children}</>;
+}
+
 function RootLayoutNav() {
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="camera"
-        options={{ title: "Scan Inventory", ...HEADER_OPTIONS }}
-      />
-      <Stack.Screen
-        name="results"
-        options={{ title: "Scan Results", ...HEADER_OPTIONS }}
-      />
-      <Stack.Screen
-        name="settings"
-        options={{ title: "Settings", ...HEADER_OPTIONS }}
-      />
-    </Stack>
+    <AuthGate>
+      <Stack>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="camera"
+          options={{ title: "Scan Inventory", ...HEADER_OPTIONS }}
+        />
+        <Stack.Screen
+          name="results"
+          options={{ title: "Scan Results", ...HEADER_OPTIONS }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{ title: "Settings", ...HEADER_OPTIONS }}
+        />
+      </Stack>
+    </AuthGate>
   );
 }
 
@@ -77,9 +100,11 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView>
             <KeyboardProvider>
-              <ScanProvider>
-                <RootLayoutNav />
-              </ScanProvider>
+              <AuthProvider>
+                <ScanProvider>
+                  <RootLayoutNav />
+                </ScanProvider>
+              </AuthProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>

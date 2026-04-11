@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -22,6 +23,7 @@ export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { backendUrl, setLastResult } = useScan();
+  const { getToken, logout } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
   const [isUploading, setIsUploading] = useState(false);
@@ -29,16 +31,30 @@ export default function CameraScreen() {
 
   const uploadImage = async (uri: string) => {
     setIsUploading(true);
+    let navigateToResults = false;
     try {
       const file = new File(uri);
       const formData = new FormData();
       formData.append("image", file);
 
       const url = `${backendUrl}/verify-inventory`;
+
+      const headers: Record<string, string> = {};
+      const authToken = await getToken();
+      if (authToken) {
+        headers["Authorization"] = `Bearer ${authToken}`;
+      }
+
       const response = await fetch(url, {
         method: "POST",
+        headers,
         body: formData,
       });
+
+      if (response.status === 401) {
+        await logout();
+        return;
+      }
 
       let data: unknown;
       const contentType = response.headers.get("content-type") ?? "";
@@ -53,15 +69,19 @@ export default function CameraScreen() {
         statusCode: response.status,
         data,
       });
+      navigateToResults = true;
     } catch (error) {
       setLastResult({
         success: false,
         error:
           error instanceof Error ? error.message : "Upload failed. Check your connection.",
       });
+      navigateToResults = true;
     } finally {
       setIsUploading(false);
-      router.push("/results");
+      if (navigateToResults) {
+        router.push("/results");
+      }
     }
   };
 

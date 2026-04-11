@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -22,6 +23,7 @@ export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { backendUrl, setBackendUrl } = useScan();
+  const { user, logout } = useAuth();
   const [inputValue, setInputValue] = useState(backendUrl);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -207,6 +209,61 @@ export default function SettingsScreen() {
           ))}
         </View>
       </View>
+
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
+          Account
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          {user ? (
+            <View style={[styles.infoRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+              <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>
+                Signed in as
+              </Text>
+              <Text
+                style={[styles.infoValue, { color: colors.foreground }]}
+                numberOfLines={1}
+              >
+                {user.email}
+              </Text>
+            </View>
+          ) : null}
+          <Pressable
+            style={({ pressed }) => [
+              styles.logoutRow,
+              { opacity: pressed ? 0.7 : 1 },
+            ]}
+            onPress={() => {
+              Alert.alert(
+                "Sign Out",
+                "Are you sure you want to sign out?",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Sign Out",
+                    style: "destructive",
+                    onPress: async () => {
+                      Haptics.notificationAsync(
+                        Haptics.NotificationFeedbackType.Warning
+                      );
+                      await logout();
+                    },
+                  },
+                ]
+              );
+            }}
+            testID="logout-button"
+          >
+            <Feather name="log-out" size={16} color="#DC2626" />
+            <Text style={styles.logoutText}>Sign Out</Text>
+          </Pressable>
+        </View>
+      </View>
     </ScrollView>
   );
 }
@@ -301,5 +358,16 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     textAlign: "right",
     flex: 1,
+  },
+  logoutRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+  },
+  logoutText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#DC2626",
   },
 });
