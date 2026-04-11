@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 
 const DEFAULT_URL = "https://app.fnbcostpro.com";
 const URL_STORAGE_KEY = "fnb_backend_url";
+const URL_STORAGE_KEY_LEGACY = "@fnb_backend_url";
 
 export type ScanResult = {
   success: boolean;
@@ -28,11 +29,23 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
   useEffect(() => {
-    AsyncStorage.getItem(URL_STORAGE_KEY)
-      .then((stored) => {
-        if (stored) setBackendUrlState(stored);
-      })
-      .catch(() => {});
+    async function loadUrl() {
+      try {
+        const stored = await AsyncStorage.getItem(URL_STORAGE_KEY);
+        if (stored) {
+          setBackendUrlState(stored);
+          return;
+        }
+        const legacy = await AsyncStorage.getItem(URL_STORAGE_KEY_LEGACY);
+        if (legacy) {
+          setBackendUrlState(legacy);
+          await AsyncStorage.setItem(URL_STORAGE_KEY, legacy);
+        }
+      } catch {
+        // fall back to default
+      }
+    }
+    loadUrl();
   }, []);
 
   const setBackendUrl = async (url: string) => {

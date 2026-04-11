@@ -296,19 +296,20 @@ export default function HomeScreen() {
             styles.scanBtn,
             {
               backgroundColor: selectedSessionId ? "#D97706" : colors.primary,
-              opacity: pressed ? 0.88 : 1,
+              opacity: pressed || sessLoading ? 0.75 : 1,
             },
           ]}
           onPress={handleScan}
+          disabled={sessLoading}
           testID="scan-inventory-button"
         >
-          <Feather name="camera" size={22} color="#fff" />
+          {sessLoading ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Feather name="camera" size={22} color="#fff" />
+          )}
           <Text style={styles.scanBtnText}>
-            {selectedSessionId
-              ? `Scan into Session`
-              : sessions.length > 0
-              ? "Scan Inventory"
-              : "Scan Inventory"}
+            {selectedSessionId ? "Scan into Session" : "Scan Inventory"}
           </Text>
         </Pressable>
 
