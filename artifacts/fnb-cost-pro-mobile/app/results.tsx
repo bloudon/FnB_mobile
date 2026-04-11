@@ -140,15 +140,6 @@ export default function ResultsScreen() {
   const frameCount = data !== undefined ? getFrameCount(data) : null;
   const notes = data !== undefined ? getNotes(data) : [];
 
-  const metaParts: string[] = [];
-  if (frameCount !== null) {
-    metaParts.push(`${frameCount} ${frameCount === 1 ? "frame" : "frames"}`);
-  }
-  if (statusCode) {
-    metaParts.push(`HTTP ${statusCode}`);
-  }
-  const metaLine = metaParts.join(" · ");
-
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
@@ -189,14 +180,21 @@ export default function ResultsScreen() {
             >
               {success ? "Scan Complete" : "Scan Failed"}
             </Text>
-            {metaLine ? (
+            {frameCount !== null && (
+              <View style={styles.framePill}>
+                <Text style={styles.framePillText}>
+                  {frameCount} {frameCount === 1 ? "frame" : "frames"} analysed
+                </Text>
+              </View>
+            )}
+            {statusCode ? (
               <Text
                 style={[
                   styles.statusMeta,
                   { color: success ? "#059669" : "#DC2626" },
                 ]}
               >
-                {metaLine}
+                HTTP {statusCode}
               </Text>
             ) : null}
           </View>
@@ -298,12 +296,9 @@ export default function ResultsScreen() {
                   },
                 ]}
               >
-                <Feather
-                  name="minus"
-                  size={12}
-                  color={colors.mutedForeground}
-                  style={{ marginTop: 3 }}
-                />
+                <Text style={[styles.noteBullet, { color: colors.mutedForeground }]}>
+                  {"\u2022"}
+                </Text>
                 <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
                   {note}
                 </Text>
@@ -439,6 +434,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_500Medium",
   },
+  framePill: {
+    alignSelf: "flex-start",
+    backgroundColor: "#DCFCE7",
+    borderRadius: 20,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    marginTop: 3,
+  },
+  framePillText: {
+    fontSize: 12,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#166534",
+  },
   errorBox: {
     borderRadius: 12,
     padding: 16,
@@ -524,6 +533,11 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  noteBullet: {
+    fontSize: 16,
+    lineHeight: 19,
+    fontFamily: "Inter_400Regular",
   },
   noteText: {
     flex: 1,
