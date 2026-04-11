@@ -10,8 +10,8 @@ import React, {
 import { Platform } from "react-native";
 import { setAuthTokenGetter, setUnauthorizedHandler } from "@workspace/api-client-react";
 
-const TOKEN_KEY = "@fnb_auth_token";
-const USER_KEY = "@fnb_auth_user";
+const TOKEN_KEY = "fnb_auth_token";
+const USER_KEY = "fnb_auth_user";
 
 export interface AuthUser {
   email: string;
