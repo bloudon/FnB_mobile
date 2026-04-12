@@ -32,6 +32,16 @@ function normalizeItem(raw: Record<string, unknown>): SessionItem {
   };
 }
 
+function unwrapArray(json: unknown): Record<string, unknown>[] {
+  if (Array.isArray(json)) return json as Record<string, unknown>[];
+  if (json !== null && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as Record<string, unknown>[];
+    if (Array.isArray(obj.items)) return obj.items as Record<string, unknown>[];
+  }
+  return [];
+}
+
 export function useSessionItems(
   sessionId: string,
   filter: { categoryId?: string; locationId?: string }
@@ -57,16 +67,11 @@ export function useSessionItems(
       });
       if (res.ok) {
         const json = (await res.json()) as unknown;
-        if (__DEV__) {
-          console.log("[useSessionItems] raw response:", JSON.stringify(json));
-        }
-        const raw = Array.isArray(json) ? (json as Record<string, unknown>[]) : [];
-        setItems(raw.map(normalizeItem));
+        setItems(unwrapArray(json).map(normalizeItem));
       } else {
         setError(`Could not load items. (${res.status})`);
       }
-    } catch (e) {
-      if (__DEV__) console.warn("[useSessionItems] fetch error:", e);
+    } catch {
       setError("Could not load items.");
     } finally {
       setIsLoading(false);

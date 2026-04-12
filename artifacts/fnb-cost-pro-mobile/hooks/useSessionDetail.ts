@@ -62,6 +62,21 @@ function normalizeSessionDetail(raw: Record<string, unknown>): SessionDetail {
   };
 }
 
+function unwrap(json: unknown): Record<string, unknown> {
+  if (json !== null && typeof json === "object" && !Array.isArray(json)) {
+    const obj = json as Record<string, unknown>;
+    if (
+      typeof obj.data === "object" &&
+      obj.data !== null &&
+      !Array.isArray(obj.data)
+    ) {
+      return obj.data as Record<string, unknown>;
+    }
+    return obj;
+  }
+  return {};
+}
+
 export function useSessionDetail(sessionId: string) {
   const { getToken } = useAuth();
   const { backendUrl } = useScan();
@@ -79,17 +94,12 @@ export function useSessionDetail(sessionId: string) {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
-        const json = (await res.json()) as Record<string, unknown>;
-        if (__DEV__) {
-          console.log("[useSessionDetail] raw response:", JSON.stringify(json));
-        }
-        setData(normalizeSessionDetail(json));
+        const json = (await res.json()) as unknown;
+        setData(normalizeSessionDetail(unwrap(json)));
       } else {
-        const status = res.status;
-        setError(`Could not load session details. (${status})`);
+        setError(`Could not load session details. (${res.status})`);
       }
-    } catch (e) {
-      if (__DEV__) console.warn("[useSessionDetail] fetch error:", e);
+    } catch {
       setError("Could not load session details.");
     } finally {
       setIsLoading(false);
