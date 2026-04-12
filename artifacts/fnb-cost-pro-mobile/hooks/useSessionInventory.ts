@@ -94,7 +94,7 @@ export function useSessionInventory(sessionId: string) {
   const { backendUrl } = useScan();
   const [sections, setSections] = useState<InventorySection[]>([]);
   const [allItems, setAllItems] = useState<InventoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(!!sessionId);
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
