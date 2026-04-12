@@ -1,0 +1,199 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import {
+  sessions,
+  sessionCountLines,
+  inventoryItems,
+  categories,
+  locations,
+} from "@workspace/db/schema";
+import { eq, and, sql } from "drizzle-orm";
+import { requireAuth } from "../middlewares/requireAuth";
+import { z } from "zod";
+
+const router: IRouter = Router();
+
+const CreateSessionSchema = z.object({
+  name: z.string().min(1, "name is required"),
+  locationId: z.string().uuid().optional(),
+});
+
+const UpdateCountSchema = z.object({
+  count: z.number(),
+});
+
+router.get(
+  "/sessions/:sessionId/inventory",
+  requireAuth,
+  async (req, res) => {
+    const { sessionId } = req.params;
+    const companyId = req.user!.companyId;
+
+    const session = await db.query.sessions.findFirst({
+      where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+    });
+
+    if (!session) {
+      res.status(404).json({ error: "Session not found" });
+      return;
+    }
+
+    const items = await db
+      .select({
+        id: inventoryItems.id,
+        name: inventoryItems.name,
+        unit: inventoryItems.unit,
+        categoryId: inventoryItems.categoryId,
+        categoryName: categories.name,
+        locationId: inventoryItems.locationId,
+        locationName: locations.name,
+        currentCount: sql<number>`COALESCE(${sessionCountLines.currentCount}, 0)`,
+        expectedCount: inventoryItems.expectedCount,
+      })
+      .from(inventoryItems)
+      .leftJoin(categories, eq(inventoryItems.categoryId, categories.id))
+      .leftJoin(locations, eq(inventoryItems.locationId, locations.id))
+      .leftJoin(
+        sessionCountLines,
+        and(
+          eq(sessionCountLines.inventoryItemId, inventoryItems.id),
+          eq(sessionCountLines.sessionId, sessionId)
+        )
+      )
+      .where(eq(inventoryItems.companyId, companyId));
+
+    res.json(
+      items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        unit: item.unit ?? null,
+        categoryId: item.categoryId ?? "",
+        categoryName: item.categoryName ?? "",
+        locationId: item.locationId ?? null,
+        locationName: item.locationName ?? null,
+        currentCount: Number(item.currentCount),
+        expectedCount:
+          item.expectedCount != null ? Number(item.expectedCount) : null,
+      }))
+    );
+  }
+);
+
+router.patch(
+  "/sessions/:sessionId/inventory/:itemId",
+  requireAuth,
+  async (req, res) => {
+    const { sessionId, itemId } = req.params;
+    const companyId = req.user!.companyId;
+
+    const parsed = UpdateCountSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "count must be a number" });
+      return;
+    }
+    const { count } = parsed.data;
+
+    const session = await db.query.sessions.findFirst({
+      where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+    });
+
+    if (!session) {
+      res.status(404).json({ error: "Session not found" });
+      return;
+    }
+
+    const item = await db.query.inventoryItems.findFirst({
+      where: and(
+        eq(inventoryItems.id, itemId),
+        eq(inventoryItems.companyId, companyId)
+      ),
+    });
+
+    if (!item) {
+      res.status(404).json({ error: "Inventory item not found" });
+      return;
+    }
+
+    const [line] = await db
+      .insert(sessionCountLines)
+      .values({
+        sessionId,
+        inventoryItemId: itemId,
+        currentCount: String(count),
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [sessionCountLines.sessionId, sessionCountLines.inventoryItemId],
+        set: {
+          currentCount: String(count),
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+
+    res.json({
+      sessionId,
+      itemId,
+      currentCount: Number(line.currentCount),
+    });
+  }
+);
+
+router.post("/sessions", requireAuth, async (req, res) => {
+  const companyId = req.user!.companyId;
+
+  const parsed = CreateSessionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
+    return;
+  }
+  const { name, locationId } = parsed.data;
+
+  const [session] = await db
+    .insert(sessions)
+    .values({
+      companyId,
+      name,
+      locationId: locationId ?? null,
+      startedAt: new Date(),
+    })
+    .returning();
+
+  res.status(201).json(session);
+});
+
+router.post("/sessions/:sessionId/complete", requireAuth, async (req, res) => {
+  const { sessionId } = req.params;
+  const companyId = req.user!.companyId;
+
+  const session = await db.query.sessions.findFirst({
+    where: eq(sessions.id, sessionId),
+  });
+
+  if (!session) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+
+  if (session.companyId !== companyId) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  if (session.completedAt) {
+    res.status(409).json({ error: "Session is already completed" });
+    return;
+  }
+
+  const [updated] = await db
+    .update(sessions)
+    .set({ completedAt: new Date() })
+    .where(eq(sessions.id, sessionId))
+    .returning();
+
+  res.json(updated);
+});
+
+export default router;

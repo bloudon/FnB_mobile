@@ -194,6 +194,194 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /mobile/sessions:
+    post:
+      operationId: mobileCreateSession
+      tags: [mobile]
+      summary: Create a new inventory session
+      description: Creates a new open inventory counting session for the authenticated user's company.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionObject"
+        "400":
+          description: Validation error (name required)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sessions/{sessionId}/inventory:
+    get:
+      operationId: mobileSessionInventory
+      tags: [mobile]
+      summary: List inventory items for a counting session
+      description: |
+        Returns all inventory items belonging to the authenticated user's company,
+        joined with their current count for this session (defaults to 0 if not yet counted).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The inventory session UUID
+      responses:
+        "200":
+          description: Array of inventory items with current counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryCountItem"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Session not found or does not belong to the user's company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sessions/{sessionId}/inventory/{itemId}:
+    patch:
+      operationId: mobileUpdateItemCount
+      tags: [mobile]
+      summary: Update the count for an inventory item in a session
+      description: |
+        Upserts the count-line row for the given session + item combination.
+        Returns 403 if the session does not belong to the authenticated user's company.
+        Returns 404 if the session or item does not exist.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The inventory session UUID
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The inventory item UUID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateItemCountRequest"
+      responses:
+        "200":
+          description: Updated count line
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateItemCountResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Session does not belong to the user's company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Session or item not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sessions/{sessionId}/complete:
+    post:
+      operationId: mobileCompleteSession
+      tags: [mobile]
+      summary: Mark an inventory session as completed
+      description: |
+        Sets completedAt to the current timestamp. Returns 409 if the session
+        is already completed. Returns 403 on tenant mismatch.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The inventory session UUID
+      responses:
+        "200":
+          description: Updated session object
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionObject"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Session does not belong to the user's company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Session is already completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /mobile/sweep-scan:
     post:
       operationId: mobileSweepScan
@@ -437,3 +625,115 @@ components:
         - name
         - quantity
         - value
+
+    InventoryCountItem:
+      type: object
+      description: An inventory item with its current count for a specific session
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        unit:
+          type: string
+          nullable: true
+        categoryId:
+          type: string
+        categoryName:
+          type: string
+        locationId:
+          type: string
+          nullable: true
+        locationName:
+          type: string
+          nullable: true
+        currentCount:
+          type: number
+          format: float
+          description: Current counted quantity (defaults to 0 if not yet counted)
+        expectedCount:
+          type: number
+          format: float
+          nullable: true
+          description: Expected quantity (if set)
+      required:
+        - id
+        - name
+        - unit
+        - categoryId
+        - categoryName
+        - locationId
+        - locationName
+        - currentCount
+        - expectedCount
+
+    CreateSessionRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Name for the new session
+        locationId:
+          type: string
+          format: uuid
+          description: Optional location to associate with this session
+      required:
+        - name
+
+    SessionObject:
+      type: object
+      description: A full inventory session record
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        locationId:
+          type: string
+          format: uuid
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - id
+        - companyId
+        - name
+        - startedAt
+
+    UpdateItemCountRequest:
+      type: object
+      properties:
+        count:
+          type: number
+          format: float
+          description: The new count value for this item
+      required:
+        - count
+
+    UpdateItemCountResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        itemId:
+          type: string
+          format: uuid
+        currentCount:
+          type: number
+          format: float
+      required:
+        - sessionId
+        - itemId
+        - currentCount

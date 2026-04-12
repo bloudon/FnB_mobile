@@ -60,6 +60,7 @@ export function useUpdateItemCount(sessionId: string) {
   const flushAll = useCallback(async (): Promise<void> => {
     Object.values(timers.current).forEach(clearTimeout);
     timers.current = {};
+
     const snapshot = { ...pending.current };
     pending.current = {};
     await Promise.all(
