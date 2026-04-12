@@ -79,9 +79,11 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
         <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
           {item.name}
         </Text>
-        {item.unit ? (
+        {(item.unit || item.locationName) ? (
           <View style={[styles.unitBadge, { backgroundColor: colors.secondary }]}>
-            <Text style={[styles.unitText, { color: colors.mutedForeground }]}>{item.unit}</Text>
+            <Text style={[styles.unitText, { color: colors.mutedForeground }]}>
+              {[item.unit, item.locationName].filter(Boolean).join(" · ")}
+            </Text>
           </View>
         ) : null}
       </Pressable>
