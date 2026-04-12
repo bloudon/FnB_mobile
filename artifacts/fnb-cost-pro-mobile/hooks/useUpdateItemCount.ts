@@ -14,27 +14,25 @@ export function useUpdateItemCount(sessionId: string) {
 
   const patch = useCallback(
     async (itemId: string, count: number): Promise<void> => {
+      const url = `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`;
       try {
         const token = await getToken();
-        const res = await fetch(
-          `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`,
-          {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ count }),
-          }
-        );
+        const res = await fetch(url, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ count }),
+        });
         if (!res.ok) {
           console.warn(
-            `[useUpdateItemCount] PATCH failed for item ${itemId}: HTTP ${res.status}`
+            `[useUpdateItemCount] PATCH HTTP ${res.status} — URL: ${url}`
           );
           setHasSaveError(true);
         }
       } catch (err) {
-        console.warn(`[useUpdateItemCount] Network error saving item ${itemId}:`, err);
+        console.warn(`[useUpdateItemCount] Network error — URL: ${url} —`, err);
         setHasSaveError(true);
       }
     },

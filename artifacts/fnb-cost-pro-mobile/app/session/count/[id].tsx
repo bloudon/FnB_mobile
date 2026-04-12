@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
+  RefreshControl,
   SectionList,
   StyleSheet,
   Text,
@@ -64,17 +65,19 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
   const isCounted = count > 0;
 
   return (
-    <Pressable
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.itemRow,
         { borderBottomColor: colors.border },
         isCounted && { backgroundColor: "#F0FDF4" },
-        pressed && { opacity: 0.82 },
       ]}
-      onPress={onTap}
       testID={`item-row-${item.id}`}
     >
-      <View style={styles.itemInfo}>
+      <Pressable
+        style={({ pressed }) => [styles.itemInfo, pressed && { opacity: 0.7 }]}
+        onPress={onTap}
+        hitSlop={{ top: 6, bottom: 6, left: 0, right: 0 }}
+      >
         <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
           {item.name}
         </Text>
@@ -83,7 +86,7 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
             <Text style={[styles.unitText, { color: colors.mutedForeground }]}>{item.unit}</Text>
           </View>
         ) : null}
-      </View>
+      </Pressable>
 
       <View style={styles.countControls}>
         <Pressable
@@ -93,11 +96,12 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
             count === 0 && { opacity: 0.35 },
             pressed && { opacity: 0.55 },
           ]}
-          onPress={(e) => { e.stopPropagation?.(); onDecrement(); }}
+          onPress={onDecrement}
           hitSlop={8}
           disabled={count === 0}
+          testID={`decrement-btn-${item.id}`}
         >
-          <Feather name="minus" size={16} color={colors.foreground} />
+          <Text style={{ fontSize: 20, fontWeight: "600", color: colors.foreground, lineHeight: 22 }}>−</Text>
         </Pressable>
 
         <TextInput
@@ -105,10 +109,9 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
           style={[
             styles.countInput,
             {
-              color: isCounted ? "#1B4332" : colors.foreground,
+              color: "#0A0A0A",
               borderColor: isCounted ? "#16A34A" : colors.border,
-              backgroundColor: isCounted ? "#DCFCE7" : colors.card,
-              fontWeight: isCounted ? "700" : "500",
+              backgroundColor: isCounted ? "#DCFCE7" : "#fff",
             },
           ]}
           value={inputVal}
@@ -129,14 +132,14 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
             { backgroundColor: "#1B4332", borderColor: "#1B4332" },
             pressed && { opacity: 0.75 },
           ]}
-          onPress={(e) => { e.stopPropagation?.(); onIncrement(); }}
+          onPress={onIncrement}
           hitSlop={8}
           testID={`increment-btn-${item.id}`}
         >
-          <Feather name="plus" size={16} color="#fff" />
+          <Text style={{ fontSize: 20, fontWeight: "600", color: "#fff", lineHeight: 22 }}>+</Text>
         </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -171,6 +174,21 @@ export default function CountScreen() {
   const { saveCount, flushAll, hasSaveError, clearSaveError } = useUpdateItemCount(id ?? "");
 
   const [localCounts, setLocalCounts] = useState<Record<string, number>>({});
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    await refetch();
+    setIsRefreshing(false);
+  }, [refetch]);
+
+  const handleSync = useCallback(async () => {
+    setIsSyncing(true);
+    clearSaveError();
+    await flushAll();
+    setIsSyncing(false);
+  }, [flushAll, clearSaveError]);
 
   useFocusEffect(
     useCallback(() => {
@@ -418,7 +436,19 @@ export default function CountScreen() {
               <Text style={styles.headerSub} numberOfLines={1}>{sessionName}</Text>
             ) : null}
           </View>
-          <View style={{ width: 40 }} />
+          <Pressable
+            style={({ pressed }) => [styles.syncBtn, pressed && { opacity: 0.65 }]}
+            onPress={handleSync}
+            disabled={isSyncing}
+            hitSlop={8}
+            testID="sync-btn"
+          >
+            {isSyncing ? (
+              <ActivityIndicator size={14} color="#fff" />
+            ) : (
+              <Text style={styles.syncBtnText}>Save</Text>
+            )}
+          </Pressable>
         </View>
 
         {!isLoading && !error && totalItems > 0 && (
@@ -442,17 +472,20 @@ export default function CountScreen() {
       </View>
 
       {hasSaveError && (
-        <Pressable
-          style={styles.saveErrorBanner}
-          onPress={clearSaveError}
-          testID="save-error-banner"
-        >
-          <Feather name="wifi-off" size={14} color="#fff" />
-          <Text style={styles.saveErrorText}>
-            Some counts may not have saved — tap to dismiss
+        <View style={styles.saveErrorBanner} testID="save-error-banner">
+          <Text style={[styles.saveErrorText, { flex: 1 }]}>
+            Some counts may not have saved
           </Text>
-          <Feather name="x" size={14} color="#fff" />
-        </Pressable>
+          <Pressable
+            style={styles.retryInlineBtnText}
+            onPress={async () => { clearSaveError(); await flushAll(); }}
+          >
+            <Text style={styles.retryInlineText}>Retry</Text>
+          </Pressable>
+          <Pressable onPress={clearSaveError} hitSlop={8}>
+            <Text style={{ color: "#fff", fontSize: 16, paddingLeft: 8 }}>✕</Text>
+          </Pressable>
+        </View>
       )}
 
       {isLoading ? (
@@ -498,6 +531,14 @@ export default function CountScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           testID="inventory-section-list"
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor="#1B4332"
+              colors={["#1B4332"]}
+            />
+          }
         />
       )}
     </View>
@@ -777,9 +818,35 @@ const styles = StyleSheet.create({
     backgroundColor: "#B45309",
   },
   saveErrorText: {
-    flex: 1,
     fontSize: 12,
     fontFamily: "Inter_400Regular",
+    color: "#fff",
+  },
+  retryInlineBtnText: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  retryInlineText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+    color: "#fff",
+  },
+
+  syncBtn: {
+    width: 52,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  syncBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
     color: "#fff",
   },
 });
