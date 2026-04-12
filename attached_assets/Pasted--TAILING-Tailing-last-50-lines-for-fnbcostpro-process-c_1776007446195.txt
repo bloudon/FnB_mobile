@@ -1,0 +1,54 @@
+[TAILING] Tailing last 50 lines for [fnbcostpro] process (change the value with --lines option)
+/home/administrator/.pm2/logs/fnbcostpro-error.log last 50 lines:
+3|fnbcostp |   routine: 'parserOpenTable'
+3|fnbcostp | }
+3|fnbcostp | [GET /api/mobile/dashboard] error: relation "shelf_scan_sessions" does not exist
+3|fnbcostp |     at /home/administrator/apps/CostPro/fnbcostpro/node_modules/pg-pool/index.js:45:11
+3|fnbcostp |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+3|fnbcostp |     at async file:///home/administrator/apps/CostPro/fnbcostpro/node_modules/drizzle-orm/node-postgres/session.js:83:22
+3|fnbcostp |     at async file:///home/administrator/apps/CostPro/fnbcostpro/dist/index.js:20880:33 {
+3|fnbcostp |   length: 119,
+3|fnbcostp |   severity: 'ERROR',
+3|fnbcostp |   code: '42P01',
+3|fnbcostp |   detail: undefined,
+3|fnbcostp |   hint: undefined,
+3|fnbcostp |   position: '148',
+3|fnbcostp |   internalPosition: undefined,
+3|fnbcostp |   internalQuery: undefined,
+3|fnbcostp |   where: undefined,
+3|fnbcostp |   schema: undefined,
+3|fnbcostp |   table: undefined,
+3|fnbcostp |   column: undefined,
+3|fnbcostp |   dataType: undefined,
+3|fnbcostp |   constraint: undefined,
+3|fnbcostp |   file: 'parse_relation.c',
+3|fnbcostp |   line: '1449',
+3|fnbcostp |   routine: 'parserOpenTable'
+3|fnbcostp | }
+3|fnbcostp | [GET /api/mobile/sessions/active] error: relation "shelf_scan_sessions" does not exist
+3|fnbcostp |     at /home/administrator/apps/CostPro/fnbcostpro/node_modules/pg-pool/index.js:45:11
+3|fnbcostp |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+3|fnbcostp |     at async file:///home/administrator/apps/CostPro/fnbcostpro/node_modules/drizzle-orm/node-postgres/session.js:83:22
+3|fnbcostp |     at async file:///home/administrator/apps/CostPro/fnbcostpro/dist/index.js:20921:26
+3|fnbcostp |     at async Promise.all (index 0)
+3|fnbcostp |     at async file:///home/administrator/apps/CostPro/fnbcostpro/dist/index.js:20919:25 {
+3|fnbcostp |   length: 118,
+3|fnbcostp |   severity: 'ERROR',
+3|fnbcostp |   code: '42P01',
+3|fnbcostp |   detail: undefined,
+3|fnbcostp |   hint: undefined,
+3|fnbcostp |   position: '27',
+3|fnbcostp |   internalPosition: undefined,
+3|fnbcostp |   internalQuery: undefined,
+3|fnbcostp |   where: undefined,
+3|fnbcostp |   schema: undefined,
+3|fnbcostp |   table: undefined,
+3|fnbcostp |   column: undefined,
+3|fnbcostp |   dataType: undefined,
+3|fnbcostp |   constraint: undefined,
+3|fnbcostp |   file: 'parse_relation.c',
+3|fnbcostp |   line: '1449',
+3|fnbcostp |   routine: 'parserOpenTable'
+3|fnbcostp | }
+
+/home/administrator/.pm2/logs/fnbcostpro-out.log last 50 lines:
