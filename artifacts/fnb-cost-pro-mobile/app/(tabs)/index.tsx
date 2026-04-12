@@ -101,7 +101,7 @@ export default function HomeScreen() {
     if (selectedLocationId && validLocationIds.has(selectedLocationId)) {
       return selectedLocationId;
     }
-    return undefined;
+    return locations[0]?.id;
   }, [locsLoading, locations, selectedLocationId, validLocationIds]);
 
   const { sessions, isLoading: sessLoading, refetch: refetchSessions } = useActiveSessions(effectiveLocationId);
@@ -119,13 +119,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (locsLoading || locations.length === 0) return;
-    if (selectedLocationId && !validLocationIds.has(selectedLocationId)) {
-      if (locations.length === 1) {
-        setSelectedLocationId(locations[0]!.id);
-      } else {
-        setSelectedLocationId(null);
-      }
-    } else if (!selectedLocationId && locations.length === 1) {
+    if (!selectedLocationId || !validLocationIds.has(selectedLocationId)) {
       setSelectedLocationId(locations[0]!.id);
     }
   }, [locsLoading, locations, selectedLocationId, validLocationIds, setSelectedLocationId]);
