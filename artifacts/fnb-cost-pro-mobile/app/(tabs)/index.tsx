@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -93,7 +93,18 @@ export default function HomeScreen() {
 
   const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
   const { locations, isLoading: locsLoading } = useLocations();
-  const { sessions, isLoading: sessLoading, refetch: refetchSessions } = useActiveSessions(selectedLocationId);
+
+  const validLocationIds = useMemo(() => new Set(locations.map((l) => l.id)), [locations]);
+
+  const effectiveLocationId = useMemo(() => {
+    if (locsLoading || locations.length === 0) return undefined;
+    if (selectedLocationId && validLocationIds.has(selectedLocationId)) {
+      return selectedLocationId;
+    }
+    return undefined;
+  }, [locsLoading, locations, selectedLocationId, validLocationIds]);
+
+  const { sessions, isLoading: sessLoading, refetch: refetchSessions } = useActiveSessions(effectiveLocationId);
 
   const [showPicker, setShowPicker] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -107,10 +118,17 @@ export default function HomeScreen() {
   const selectedLocation = locations.find((l) => l.id === selectedLocationId) ?? null;
 
   useEffect(() => {
-    if (!locsLoading && locations.length === 1 && !selectedLocationId) {
+    if (locsLoading || locations.length === 0) return;
+    if (selectedLocationId && !validLocationIds.has(selectedLocationId)) {
+      if (locations.length === 1) {
+        setSelectedLocationId(locations[0]!.id);
+      } else {
+        setSelectedLocationId(null);
+      }
+    } else if (!selectedLocationId && locations.length === 1) {
       setSelectedLocationId(locations[0]!.id);
     }
-  }, [locsLoading, locations, selectedLocationId, setSelectedLocationId]);
+  }, [locsLoading, locations, selectedLocationId, validLocationIds, setSelectedLocationId]);
 
   const onRefresh = async () => {
     setRefreshing(true);
