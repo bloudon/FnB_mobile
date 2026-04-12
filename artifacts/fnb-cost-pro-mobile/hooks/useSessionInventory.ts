@@ -113,9 +113,13 @@ export function useSessionInventory(sessionId: string) {
         setAllItems(items);
         setSections(groupByCategory(items));
       } else {
+        setAllItems([]);
+        setSections([]);
         setError(`Could not load inventory. (${res.status})`);
       }
     } catch {
+      setAllItems([]);
+      setSections([]);
       setError("Could not load inventory.");
     } finally {
       setIsLoading(false);
