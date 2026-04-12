@@ -219,16 +219,37 @@ export default function SessionDetailScreen() {
               </>
             ) : (
               <>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.scanBtn,
-                    { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
-                  ]}
-                  onPress={handleScanIntoSession}
-                >
-                  <Feather name="camera" size={18} color="#fff" />
-                  <Text style={styles.scanBtnText}>Scan into this Session</Text>
-                </Pressable>
+                <View style={styles.actionRow}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      styles.actionBtnPrimary,
+                      { opacity: pressed ? 0.8 : 1 },
+                    ]}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      router.push({
+                        pathname: "/session/count/[id]",
+                        params: { id: id ?? "" },
+                      });
+                    }}
+                  >
+                    <Feather name="edit-3" size={17} color="#fff" />
+                    <Text style={styles.actionBtnText}>Count Items</Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      styles.actionBtnAmber,
+                      { opacity: pressed ? 0.8 : 1 },
+                    ]}
+                    onPress={handleScanIntoSession}
+                  >
+                    <Feather name="camera" size={17} color="#fff" />
+                    <Text style={styles.actionBtnText}>Scan</Text>
+                  </Pressable>
+                </View>
 
                 <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
                   <View style={styles.sectionHeader}>
@@ -395,6 +416,32 @@ const styles = StyleSheet.create({
   },
   scanBtnText: {
     fontSize: 16,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
+  },
+
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  actionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 15,
+    borderRadius: 14,
+  },
+  actionBtnPrimary: {
+    backgroundColor: "#1B4332",
+  },
+  actionBtnAmber: {
+    backgroundColor: "#D97706",
+  },
+  actionBtnText: {
+    fontSize: 15,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
     color: "#fff",

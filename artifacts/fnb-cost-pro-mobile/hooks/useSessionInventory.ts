@@ -1,0 +1,122 @@
+import { useCallback, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { useScan } from "@/context/ScanContext";
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  unit: string | null;
+  categoryId: string;
+  categoryName: string;
+  locationId: string | null;
+  locationName: string | null;
+  currentCount: number;
+  expectedCount: number | null;
+}
+
+export interface InventorySection {
+  categoryId: string;
+  categoryName: string;
+  data: InventoryItem[];
+}
+
+function num(v: unknown, fallback = 0): number {
+  return typeof v === "number"
+    ? v
+    : typeof v === "string"
+    ? parseFloat(v) || fallback
+    : fallback;
+}
+
+function str(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : fallback;
+}
+
+function strOrNull(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
+}
+
+function numOrNull(v: unknown): number | null {
+  if (typeof v === "number") return v;
+  if (typeof v === "string") {
+    const n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+  return null;
+}
+
+function normalizeItem(raw: Record<string, unknown>): InventoryItem {
+  return {
+    id: str(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id),
+    name: str(raw.name),
+    unit: strOrNull(raw.unit ?? raw.unitName ?? raw.unit_name),
+    categoryId: str(raw.categoryId ?? raw.category_id),
+    categoryName: str(raw.categoryName ?? raw.category_name ?? raw.category),
+    locationId: strOrNull(raw.locationId ?? raw.location_id),
+    locationName: strOrNull(raw.locationName ?? raw.location_name ?? raw.location),
+    currentCount: num(raw.currentCount ?? raw.current_count ?? raw.count ?? raw.quantity),
+    expectedCount: numOrNull(raw.expectedCount ?? raw.expected_count ?? raw.expected),
+  };
+}
+
+function unwrapItems(json: unknown): Record<string, unknown>[] {
+  if (Array.isArray(json)) return json as Record<string, unknown>[];
+  if (json !== null && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as Record<string, unknown>[];
+    if (Array.isArray(obj.data)) return obj.data as Record<string, unknown>[];
+  }
+  return [];
+}
+
+function groupByCategory(items: InventoryItem[]): InventorySection[] {
+  const map = new Map<string, InventorySection>();
+  for (const item of items) {
+    const key = item.categoryId || "__uncategorized__";
+    if (!map.has(key)) {
+      map.set(key, {
+        categoryId: key,
+        categoryName: item.categoryName || "Uncategorized",
+        data: [],
+      });
+    }
+    map.get(key)!.data.push(item);
+  }
+  return Array.from(map.values());
+}
+
+export function useSessionInventory(sessionId: string) {
+  const { getToken } = useAuth();
+  const { backendUrl } = useScan();
+  const [sections, setSections] = useState<InventorySection[]>([]);
+  const [allItems, setAllItems] = useState<InventoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refetch = useCallback(async () => {
+    if (!sessionId) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(
+        `${backendUrl}/api/mobile/sessions/${sessionId}/inventory`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as unknown;
+        const items = unwrapItems(json).map(normalizeItem);
+        setAllItems(items);
+        setSections(groupByCategory(items));
+      } else {
+        setError(`Could not load inventory. (${res.status})`);
+      }
+    } catch {
+      setError("Could not load inventory.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getToken, backendUrl, sessionId]);
+
+  return { sections, allItems, isLoading, error, refetch };
+}
