@@ -8,9 +8,10 @@ export interface ActiveSession {
   name: string;
   startedAt: string;
   scanCount: number;
+  locationId: string | null;
 }
 
-export function useActiveSessions() {
+export function useActiveSessions(locationId?: string | null) {
   const { getToken } = useAuth();
   const { backendUrl } = useScan();
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
@@ -20,12 +21,21 @@ export function useActiveSessions() {
     setIsLoading(true);
     try {
       const token = await getToken();
-      const res = await fetch(`${backendUrl}/api/mobile/sessions/active`, {
+      const url = new URL(`${backendUrl}/api/mobile/sessions/active`);
+      if (locationId) {
+        url.searchParams.set("locationId", locationId);
+      }
+      const res = await fetch(url.toString(), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
         const json = (await res.json()) as unknown;
-        setSessions(Array.isArray(json) ? (json as ActiveSession[]) : []);
+        const raw = Array.isArray(json) ? (json as ActiveSession[]) : [];
+        const sorted = [...raw].sort(
+          (a, b) =>
+            new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+        );
+        setSessions(sorted);
       } else {
         setSessions([]);
       }
@@ -34,7 +44,7 @@ export function useActiveSessions() {
     } finally {
       setIsLoading(false);
     }
-  }, [getToken, backendUrl]);
+  }, [getToken, backendUrl, locationId]);
 
   useFocusEffect(
     useCallback(() => {

@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 const DEFAULT_URL = "https://app.fnbcostpro.com";
 const URL_STORAGE_KEY = "fnb_backend_url";
 const URL_STORAGE_KEY_LEGACY = "@fnb_backend_url";
+const LOCATION_STORAGE_KEY = "fnb_selected_location_id";
 
 export type ScanResult = {
   success: boolean;
@@ -19,6 +20,8 @@ interface ScanContextValue {
   setLastResult: (result: ScanResult) => void;
   selectedSessionId: string | null;
   setSelectedSessionId: (id: string | null) => void;
+  selectedLocationId: string | null;
+  setSelectedLocationId: (id: string | null) => Promise<void>;
 }
 
 const ScanContext = createContext<ScanContextValue | null>(null);
@@ -27,31 +30,54 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [backendUrl, setBackendUrlState] = useState(DEFAULT_URL);
   const [lastResult, setLastResult] = useState<ScanResult>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [selectedLocationId, setSelectedLocationIdState] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadUrl() {
+    async function loadPersistedValues() {
       try {
         const stored = await AsyncStorage.getItem(URL_STORAGE_KEY);
         if (stored) {
           setBackendUrlState(stored);
-          return;
-        }
-        const legacy = await AsyncStorage.getItem(URL_STORAGE_KEY_LEGACY);
-        if (legacy) {
-          setBackendUrlState(legacy);
-          await AsyncStorage.setItem(URL_STORAGE_KEY, legacy);
+        } else {
+          const legacy = await AsyncStorage.getItem(URL_STORAGE_KEY_LEGACY);
+          if (legacy) {
+            setBackendUrlState(legacy);
+            await AsyncStorage.setItem(URL_STORAGE_KEY, legacy);
+          }
         }
       } catch {
         // fall back to default
       }
+
+      try {
+        const storedLocation = await AsyncStorage.getItem(LOCATION_STORAGE_KEY);
+        if (storedLocation) {
+          setSelectedLocationIdState(storedLocation);
+        }
+      } catch {
+        // fall back to null
+      }
     }
-    loadUrl();
+    loadPersistedValues();
   }, []);
 
   const setBackendUrl = async (url: string) => {
     const normalized = url.trim().replace(/\/$/, "");
     await AsyncStorage.setItem(URL_STORAGE_KEY, normalized);
     setBackendUrlState(normalized);
+  };
+
+  const setSelectedLocationId = async (id: string | null) => {
+    try {
+      if (id === null) {
+        await AsyncStorage.removeItem(LOCATION_STORAGE_KEY);
+      } else {
+        await AsyncStorage.setItem(LOCATION_STORAGE_KEY, id);
+      }
+    } catch {
+      // best-effort
+    }
+    setSelectedLocationIdState(id);
   };
 
   return (
@@ -63,6 +89,8 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         setLastResult,
         selectedSessionId,
         setSelectedSessionId,
+        selectedLocationId,
+        setSelectedLocationId,
       }}
     >
       {children}

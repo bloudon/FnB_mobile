@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 import { useActiveSessions, type ActiveSession } from "@/hooks/useActiveSessions";
 import { useDashboard, type DashboardScan } from "@/hooks/useDashboard";
+import { useLocations } from "@/hooks/useLocations";
 import { useColors } from "@/hooks/useColors";
 
 const logo = require("../../assets/images/fnb-logo.png");
@@ -83,15 +84,33 @@ export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { selectedSessionId, setSelectedSessionId } = useScan();
+  const {
+    selectedSessionId,
+    setSelectedSessionId,
+    selectedLocationId,
+    setSelectedLocationId,
+  } = useScan();
+
   const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
-  const { sessions, isLoading: sessLoading, refetch: refetchSessions } = useActiveSessions();
+  const { locations, isLoading: locsLoading } = useLocations();
+  const { sessions, isLoading: sessLoading, refetch: refetchSessions } = useActiveSessions(selectedLocationId);
+
   const [showPicker, setShowPicker] = useState(false);
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const isLoading = dashLoading || sessLoading;
+
+  const multiStore = locations.length > 1;
+  const selectedLocation = locations.find((l) => l.id === selectedLocationId) ?? null;
+
+  useEffect(() => {
+    if (!locsLoading && locations.length === 1 && !selectedLocationId) {
+      setSelectedLocationId(locations[0]!.id);
+    }
+  }, [locsLoading, locations, selectedLocationId, setSelectedLocationId]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -121,12 +140,21 @@ export default function HomeScreen() {
     router.push("/camera");
   };
 
+  const handlePickLocation = async (locationId: string) => {
+    setShowLocationPicker(false);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (locationId !== selectedLocationId) {
+      setSelectedSessionId(null);
+      await setSelectedLocationId(locationId);
+    }
+  };
+
   const handleSettings = () => {
     router.push("/settings");
   };
 
   const businessName = dashboard?.businessName;
-  const locationName = dashboard?.locationName;
+  const locationName = selectedLocation?.name ?? dashboard?.locationName;
   const recentScans: DashboardScan[] = dashboard?.recentScans ?? [];
 
   return (
@@ -181,6 +209,23 @@ export default function HomeScreen() {
             </Text>
           )}
         </View>
+
+        {multiStore && (
+          <Pressable
+            style={({ pressed }) => [
+              styles.storeSwitcher,
+              { borderColor: colors.primary, opacity: pressed ? 0.75 : 1 },
+            ]}
+            onPress={() => setShowLocationPicker(true)}
+            testID="store-switcher"
+          >
+            <Feather name="map-pin" size={14} color={colors.primary} />
+            <Text style={[styles.storeSwitcherText, { color: colors.primary }]} numberOfLines={1}>
+              {selectedLocation?.name ?? "Select store"}
+            </Text>
+            <Feather name="chevron-down" size={14} color={colors.primary} style={{ marginLeft: "auto" }} />
+          </Pressable>
+        )}
 
         {sessLoading ? (
           <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -350,6 +395,7 @@ export default function HomeScreen() {
         })()}
       </ScrollView>
 
+      {/* Session picker modal */}
       <Modal
         visible={showPicker}
         transparent
@@ -411,6 +457,60 @@ export default function HomeScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* Store / location picker modal */}
+      <Modal
+        visible={showLocationPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowLocationPicker(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setShowLocationPicker(false)}>
+          <Pressable style={[styles.modalSheet, { backgroundColor: colors.card }]}>
+            <View style={styles.modalHandle} />
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              Select Store
+            </Text>
+            <Text style={[styles.modalSubtitle, { color: colors.mutedForeground }]}>
+              Switch between your store locations.
+            </Text>
+
+            <View style={styles.modalList}>
+              {locations.map((loc, i) => {
+                const isSelected = loc.id === selectedLocationId;
+                return (
+                  <Pressable
+                    key={loc.id}
+                    style={({ pressed }) => [
+                      styles.modalSessionRow,
+                      {
+                        borderColor: isSelected ? colors.primary : colors.border,
+                        backgroundColor: isSelected ? colors.secondary : "transparent",
+                      },
+                      i < locations.length - 1 && { marginBottom: 10 },
+                      pressed && { opacity: 0.75 },
+                    ]}
+                    onPress={() => handlePickLocation(loc.id)}
+                    testID={`picker-location-${loc.id}`}
+                  >
+                    <View style={[styles.modalSessionIcon, { backgroundColor: isSelected ? colors.primary + "22" : "#F3F4F6" }]}>
+                      <Feather name="map-pin" size={18} color={isSelected ? colors.primary : colors.mutedForeground} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.modalSessionName, { color: colors.foreground }]} numberOfLines={1}>
+                        {loc.name}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <Feather name="check" size={18} color={colors.primary} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -465,6 +565,23 @@ const styles = StyleSheet.create({
   locationText: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
+  },
+
+  storeSwitcher: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: "transparent",
+  },
+  storeSwitcherText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
   },
 
   sectionCard: {

@@ -7,7 +7,7 @@ import {
   categories,
   locations,
 } from "@workspace/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, isNull, desc, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { z } from "zod";
 
@@ -20,6 +20,53 @@ const CreateSessionSchema = z.object({
 
 const UpdateCountSchema = z.object({
   count: z.number(),
+});
+
+router.get("/sessions/active", requireAuth, async (req, res) => {
+  const companyId = req.user!.companyId;
+  const { locationId } = req.query;
+
+  const whereClause =
+    locationId && typeof locationId === "string"
+      ? and(
+          eq(sessions.companyId, companyId),
+          isNull(sessions.completedAt),
+          eq(sessions.locationId, locationId)
+        )
+      : and(eq(sessions.companyId, companyId), isNull(sessions.completedAt));
+
+  const activeSessions = await db
+    .select({
+      id: sessions.id,
+      name: sessions.name,
+      startedAt: sessions.startedAt,
+      locationId: sessions.locationId,
+    })
+    .from(sessions)
+    .where(whereClause)
+    .orderBy(desc(sessions.startedAt));
+
+  res.json(
+    activeSessions.map((s) => ({
+      id: s.id,
+      name: s.name,
+      startedAt: s.startedAt.toISOString(),
+      locationId: s.locationId ?? null,
+      scanCount: 0,
+    }))
+  );
+});
+
+router.get("/locations", requireAuth, async (req, res) => {
+  const companyId = req.user!.companyId;
+
+  const locs = await db
+    .select({ id: locations.id, name: locations.name })
+    .from(locations)
+    .where(eq(locations.companyId, companyId))
+    .orderBy(asc(locations.name));
+
+  res.json(locs);
 });
 
 router.get(
