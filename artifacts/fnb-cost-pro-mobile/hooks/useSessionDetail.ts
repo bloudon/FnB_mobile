@@ -21,6 +21,7 @@ export interface SessionDetail {
   name: string;
   startedAt: string;
   totalItems: number;
+  countedItems: number;
   totalValue: number;
   categories: SessionCategory[];
   locations: SessionLocation[];
@@ -56,6 +57,7 @@ function normalizeSessionDetail(raw: Record<string, unknown>): SessionDetail {
     name: str(raw.name),
     startedAt: str(raw.startedAt ?? raw.started_at ?? raw.createdAt ?? raw.created_at),
     totalItems: num(raw.totalItems ?? raw.total_items ?? raw.itemCount ?? raw.item_count),
+    countedItems: num(raw.countedItems ?? raw.counted_items ?? raw.itemsCounted ?? raw.items_counted),
     totalValue: num(raw.totalValue ?? raw.total_value),
     categories,
     locations,

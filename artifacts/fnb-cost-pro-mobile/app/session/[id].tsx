@@ -154,10 +154,14 @@ export default function SessionDetailScreen() {
           <>
             <View style={styles.statsRow}>
               <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[styles.statValue, { color: colors.primary }]}>
-                  {data?.totalItems ?? 0}
+                <Text style={[styles.statValue, { color: colors.primary }]} numberOfLines={1}>
+                  {(data?.countedItems ?? 0) > 0
+                    ? `${data!.countedItems}/${data!.totalItems}`
+                    : String(data?.totalItems ?? 0)}
                 </Text>
-                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Items</Text>
+                <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>
+                  {(data?.countedItems ?? 0) > 0 ? "Counted" : "Items"}
+                </Text>
               </View>
               <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.statValue, { color: colors.primary }]}>

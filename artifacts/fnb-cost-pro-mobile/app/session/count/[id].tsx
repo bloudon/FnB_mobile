@@ -355,7 +355,7 @@ export default function CountScreen() {
               <View
                 style={[
                   styles.progressFill,
-                  { width: `${progressPct}%` as unknown as number },
+                  { width: `${progressPct}%` },
                 ]}
               />
             </View>
