@@ -260,32 +260,39 @@ export default function HomeScreen() {
               </View>
 
               <View style={styles.sessionDropdownWrap}>
-                <Pressable
-                  style={({ pressed }) => [
+                <View
+                  style={[
                     styles.sessionDropdown,
-                    { borderColor: selSession ? "#D97706" : "#FDE68A", opacity: pressed ? 0.8 : 1 },
+                    { borderColor: selSession ? "#D97706" : "#FDE68A" },
                     selSession && styles.sessionDropdownSelected,
                   ]}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setShowPicker(true);
-                  }}
-                  testID="session-dropdown"
                 >
-                  <Feather
-                    name={selSession ? "check-circle" : "layers"}
-                    size={16}
-                    color={selSession ? "#059669" : "#B45309"}
-                  />
-                  <Text
-                    style={[
-                      styles.sessionDropdownText,
-                      { color: selSession ? "#78350F" : "#B45309" },
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.sessionDropdownMain,
+                      { opacity: pressed ? 0.7 : 1 },
                     ]}
-                    numberOfLines={1}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setShowPicker(true);
+                    }}
+                    testID="session-dropdown"
                   >
-                    {selSession ? selSession.name : "Select a session…"}
-                  </Text>
+                    <Feather
+                      name={selSession ? "check-circle" : "layers"}
+                      size={16}
+                      color={selSession ? "#059669" : "#B45309"}
+                    />
+                    <Text
+                      style={[
+                        styles.sessionDropdownText,
+                        { color: selSession ? "#78350F" : "#B45309" },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {selSession ? selSession.name : "Select a session…"}
+                    </Text>
+                  </Pressable>
 
                   {selSession ? (
                     <View style={styles.sessionDropdownActions}>
@@ -312,7 +319,7 @@ export default function HomeScreen() {
                   ) : (
                     <Feather name="chevron-down" size={16} color="#B45309" />
                   )}
-                </Pressable>
+                </View>
 
                 {selSession && (
                   <Text style={[styles.sessionDropdownMeta, { color: "#B45309" }]}>
@@ -631,15 +638,21 @@ const styles = StyleSheet.create({
   sessionDropdown: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
     borderRadius: 10,
     borderWidth: 1.5,
     paddingHorizontal: 12,
     paddingVertical: 11,
     backgroundColor: "#FFFBEB",
+    gap: 8,
   },
   sessionDropdownSelected: {
     backgroundColor: "#FEF9EC",
+  },
+  sessionDropdownMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   sessionDropdownText: {
     flex: 1,
