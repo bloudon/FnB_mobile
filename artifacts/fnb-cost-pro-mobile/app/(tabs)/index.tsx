@@ -194,25 +194,26 @@ export default function HomeScreen() {
                 </Text>
               </View>
               <Text style={[styles.sectionHint, { color: "#B45309" }]}>
-                Tap to scan into a session
+                Tap to select for scanning · Chart icon to view details
               </Text>
             </View>
             {sessions.map((s, i) => (
-              <Pressable
+              <View
                 key={s.id}
-                style={({ pressed }) => [
+                style={[
                   styles.sessionRow,
                   i < sessions.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
-                  pressed && { opacity: 0.7 },
                   selectedSessionId === s.id && styles.sessionRowSelected,
                 ]}
-                onPress={() => {
-                  setSelectedSessionId(s.id);
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                }}
                 testID={`session-row-${s.id}`}
               >
-                <View style={styles.sessionRowLeft}>
+                <Pressable
+                  style={({ pressed }) => [styles.sessionRowLeft, pressed && { opacity: 0.7 }]}
+                  onPress={() => {
+                    setSelectedSessionId(s.id);
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  }}
+                >
                   <Feather
                     name={selectedSessionId === s.id ? "check-circle" : "clock"}
                     size={16}
@@ -226,13 +227,24 @@ export default function HomeScreen() {
                       Started {timeAgo(s.startedAt)} · {s.scanCount} {s.scanCount === 1 ? "scan" : "scans"}
                     </Text>
                   </View>
-                </View>
-                {selectedSessionId === s.id && (
-                  <View style={styles.selectedBadge}>
-                    <Text style={styles.selectedBadgeText}>Selected</Text>
-                  </View>
-                )}
-              </Pressable>
+                  {selectedSessionId === s.id && (
+                    <View style={styles.selectedBadge}>
+                      <Text style={styles.selectedBadgeText}>Selected</Text>
+                    </View>
+                  )}
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [styles.viewDetailBtn, pressed && { opacity: 0.6 }]}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    router.push({ pathname: "/session/[id]", params: { id: s.id } });
+                  }}
+                  hitSlop={6}
+                  testID={`session-detail-btn-${s.id}`}
+                >
+                  <Feather name="bar-chart-2" size={16} color="#D97706" />
+                </Pressable>
+              </View>
             ))}
           </View>
         ) : null}
@@ -498,6 +510,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+  },
+  viewDetailBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#FEF3C7",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 4,
   },
   sessionName: {
     fontSize: 14,

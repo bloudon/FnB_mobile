@@ -73,6 +73,14 @@ function RootLayoutNav() {
           name="settings"
           options={{ title: "Settings", ...HEADER_OPTIONS }}
         />
+        <Stack.Screen
+          name="session/[id]"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="session/items"
+          options={{ headerShown: false }}
+        />
       </Stack>
     </AuthGate>
   );
