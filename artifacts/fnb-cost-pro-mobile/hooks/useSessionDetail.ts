@@ -6,6 +6,7 @@ export interface SessionCategory {
   id: string;
   name: string;
   itemCount: number;
+  countedItems: number;
   value: number;
 }
 
@@ -13,6 +14,7 @@ export interface SessionLocation {
   id: string;
   name: string;
   itemCount: number;
+  countedItems: number;
   value: number;
 }
 
@@ -40,6 +42,7 @@ function normalizeGroup(raw: Record<string, unknown>): SessionCategory | Session
     id: str(raw.id),
     name: str(raw.name),
     itemCount: num(raw.itemCount ?? raw.item_count ?? raw.count),
+    countedItems: num(raw.countedItems ?? raw.counted_items),
     value: num(raw.value ?? raw.totalValue ?? raw.total_value),
   };
 }

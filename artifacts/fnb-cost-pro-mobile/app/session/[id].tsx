@@ -286,10 +286,7 @@ export default function SessionDetailScreen() {
                           </Text>
                           <View style={styles.groupCardStats}>
                             <Text style={[styles.groupCardCount, { color: colors.primary }]}>
-                              {cat.itemCount} {cat.itemCount === 1 ? "item" : "items"}
-                            </Text>
-                            <Text style={[styles.groupCardValue, { color: colors.mutedForeground }]}>
-                              {formatCurrency(cat.value)}
+                              {cat.countedItems}/{cat.itemCount} counted
                             </Text>
                           </View>
                           <View style={styles.groupCardArrow}>
@@ -332,10 +329,7 @@ export default function SessionDetailScreen() {
                           </Text>
                           <View style={styles.groupCardStats}>
                             <Text style={[styles.groupCardCount, { color: colors.primary }]}>
-                              {loc.itemCount} {loc.itemCount === 1 ? "item" : "items"}
-                            </Text>
-                            <Text style={[styles.groupCardValue, { color: colors.mutedForeground }]}>
-                              {formatCurrency(loc.value)}
+                              {loc.countedItems}/{loc.itemCount} counted
                             </Text>
                           </View>
                           <View style={styles.groupCardArrow}>

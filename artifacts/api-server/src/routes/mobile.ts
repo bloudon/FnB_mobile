@@ -69,6 +69,107 @@ router.get("/locations", requireAuth, async (req, res) => {
   res.json(locs);
 });
 
+router.get("/sessions/:sessionId", requireAuth, async (req, res) => {
+  const { sessionId } = req.params;
+  const companyId = req.user!.companyId;
+
+  const session = await db.query.sessions.findFirst({
+    where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+  });
+
+  if (!session) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+
+  const items = await db
+    .select({
+      id: inventoryItems.id,
+      categoryId: inventoryItems.categoryId,
+      categoryName: categories.name,
+      locationId: inventoryItems.locationId,
+      locationName: locations.name,
+      currentCount: sql<string>`COALESCE(${sessionCountLines.currentCount}, '0')`,
+    })
+    .from(inventoryItems)
+    .leftJoin(categories, eq(inventoryItems.categoryId, categories.id))
+    .leftJoin(locations, eq(inventoryItems.locationId, locations.id))
+    .leftJoin(
+      sessionCountLines,
+      and(
+        eq(sessionCountLines.inventoryItemId, inventoryItems.id),
+        eq(sessionCountLines.sessionId, sessionId)
+      )
+    )
+    .where(eq(inventoryItems.companyId, companyId));
+
+  const categoryMap = new Map<
+    string,
+    { id: string; name: string; itemCount: number; countedItems: number }
+  >();
+  const locationMap = new Map<
+    string,
+    { id: string; name: string; itemCount: number; countedItems: number }
+  >();
+
+  let totalItems = 0;
+  let countedItems = 0;
+
+  for (const item of items) {
+    totalItems++;
+    const isCounted = parseFloat(item.currentCount) > 0;
+    if (isCounted) countedItems++;
+
+    if (item.categoryId) {
+      if (!categoryMap.has(item.categoryId)) {
+        categoryMap.set(item.categoryId, {
+          id: item.categoryId,
+          name: item.categoryName ?? "",
+          itemCount: 0,
+          countedItems: 0,
+        });
+      }
+      const cat = categoryMap.get(item.categoryId)!;
+      cat.itemCount++;
+      if (isCounted) cat.countedItems++;
+    }
+
+    if (item.locationId) {
+      if (!locationMap.has(item.locationId)) {
+        locationMap.set(item.locationId, {
+          id: item.locationId,
+          name: item.locationName ?? "",
+          itemCount: 0,
+          countedItems: 0,
+        });
+      }
+      const loc = locationMap.get(item.locationId)!;
+      loc.itemCount++;
+      if (isCounted) loc.countedItems++;
+    }
+  }
+
+  const sortByName = <T extends { name: string }>(arr: T[]) =>
+    arr.sort((a, b) => a.name.localeCompare(b.name));
+
+  res.json({
+    id: session.id,
+    name: session.name,
+    startedAt: session.startedAt.toISOString(),
+    totalItems,
+    countedItems,
+    totalValue: 0,
+    categories: sortByName([...categoryMap.values()]).map((c) => ({
+      ...c,
+      value: 0,
+    })),
+    locations: sortByName([...locationMap.values()]).map((l) => ({
+      ...l,
+      value: 0,
+    })),
+  });
+});
+
 router.get(
   "/sessions/:sessionId/inventory",
   requireAuth,

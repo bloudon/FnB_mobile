@@ -244,72 +244,85 @@ export default function HomeScreen() {
             <View style={styles.sectionHeader}>
               <SkeletonLine width={120} height={14} />
             </View>
-            <SkeletonLine width="80%" height={13} style={{ marginTop: 8 }} />
+            <SkeletonLine width="80%" height={40} style={{ margin: 12, borderRadius: 10 }} />
           </View>
-        ) : sessions.length > 0 ? (
-          <View style={[styles.sectionCard, styles.sessionCard, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
-                <View style={styles.activeDot} />
-                <Text style={[styles.sectionTitle, { color: "#92400E" }]}>
-                  Active Sessions ({sessions.length})
-                </Text>
+        ) : sessions.length > 0 ? (() => {
+          const selSession = sessions.find((s) => s.id === selectedSessionId) ?? null;
+          return (
+            <View style={[styles.sectionCard, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleRow}>
+                  <View style={styles.activeDot} />
+                  <Text style={[styles.sectionTitle, { color: "#92400E" }]}>
+                    Active Sessions ({sessions.length})
+                  </Text>
+                </View>
               </View>
-              <Text style={[styles.sectionHint, { color: "#B45309" }]}>
-                Tap to select for scanning · Chart icon to view details
-              </Text>
-            </View>
-            {sessions.map((s, i) => (
-              <View
-                key={s.id}
-                style={[
-                  styles.sessionRow,
-                  i < sessions.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
-                  selectedSessionId === s.id && styles.sessionRowSelected,
-                ]}
-                testID={`session-row-${s.id}`}
-              >
+
+              <View style={styles.sessionDropdownWrap}>
                 <Pressable
-                  style={({ pressed }) => [styles.sessionRowLeft, pressed && { opacity: 0.7 }]}
+                  style={({ pressed }) => [
+                    styles.sessionDropdown,
+                    { borderColor: selSession ? "#D97706" : "#FDE68A", opacity: pressed ? 0.8 : 1 },
+                    selSession && styles.sessionDropdownSelected,
+                  ]}
                   onPress={() => {
-                    setSelectedSessionId(s.id);
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setShowPicker(true);
                   }}
+                  testID="session-dropdown"
                 >
                   <Feather
-                    name={selectedSessionId === s.id ? "check-circle" : "clock"}
+                    name={selSession ? "check-circle" : "layers"}
                     size={16}
-                    color={selectedSessionId === s.id ? "#059669" : "#D97706"}
+                    color={selSession ? "#059669" : "#B45309"}
                   />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.sessionName, { color: "#78350F" }]} numberOfLines={1}>
-                      {s.name}
-                    </Text>
-                    <Text style={[styles.sessionMeta, { color: "#B45309" }]}>
-                      Started {timeAgo(s.startedAt)} · {s.scanCount} {s.scanCount === 1 ? "scan" : "scans"}
-                    </Text>
-                  </View>
-                  {selectedSessionId === s.id && (
-                    <View style={styles.selectedBadge}>
-                      <Text style={styles.selectedBadgeText}>Selected</Text>
+                  <Text
+                    style={[
+                      styles.sessionDropdownText,
+                      { color: selSession ? "#78350F" : "#B45309" },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {selSession ? selSession.name : "Select a session…"}
+                  </Text>
+
+                  {selSession ? (
+                    <View style={styles.sessionDropdownActions}>
+                      <Pressable
+                        hitSlop={8}
+                        onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          router.push({ pathname: "/session/[id]", params: { id: selSession.id } });
+                        }}
+                        testID={`session-detail-btn-${selSession.id}`}
+                      >
+                        <Feather name="bar-chart-2" size={16} color="#D97706" />
+                      </Pressable>
+                      <Pressable
+                        hitSlop={8}
+                        onPress={() => {
+                          setSelectedSessionId(null);
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        }}
+                      >
+                        <Feather name="x" size={16} color="#B45309" />
+                      </Pressable>
                     </View>
+                  ) : (
+                    <Feather name="chevron-down" size={16} color="#B45309" />
                   )}
                 </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.viewDetailBtn, pressed && { opacity: 0.6 }]}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    router.push({ pathname: "/session/[id]", params: { id: s.id } });
-                  }}
-                  hitSlop={6}
-                  testID={`session-detail-btn-${s.id}`}
-                >
-                  <Feather name="bar-chart-2" size={16} color="#D97706" />
-                </Pressable>
+
+                {selSession && (
+                  <Text style={[styles.sessionDropdownMeta, { color: "#B45309" }]}>
+                    Started {timeAgo(selSession.startedAt)}
+                  </Text>
+                )}
               </View>
-            ))}
-          </View>
-        ) : null}
+            </View>
+          );
+        })() : null}
 
         <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.sectionHeader}>
@@ -387,24 +400,6 @@ export default function HomeScreen() {
           </Text>
         </Pressable>
 
-        {selectedSessionId && sessions.length > 0 && (() => {
-          const sel = sessions.find((s) => s.id === selectedSessionId);
-          return sel ? (
-            <View style={styles.sessionBanner}>
-              <Feather name="check-circle" size={14} color="#059669" />
-              <Text style={[styles.sessionBannerText, { color: "#065F46" }]} numberOfLines={1}>
-                Session: {sel.name}
-              </Text>
-              <Pressable
-                onPress={() => setSelectedSessionId(null)}
-                hitSlop={8}
-                style={{ marginLeft: "auto" }}
-              >
-                <Feather name="x" size={14} color="#6B7280" />
-              </Pressable>
-            </View>
-          ) : null;
-        })()}
       </ScrollView>
 
       {/* Session picker modal */}
@@ -601,7 +596,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
   },
-  sessionCard: {},
   sectionHeader: {
     paddingHorizontal: 16,
     paddingTop: 14,
@@ -629,52 +623,39 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
   },
 
-  sessionRow: {
+  sessionDropdownWrap: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    gap: 6,
+  },
+  sessionDropdown: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
     gap: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: "#FFFBEB",
   },
-  sessionRowSelected: {
-    backgroundColor: "#ECFDF5",
+  sessionDropdownSelected: {
+    backgroundColor: "#FEF9EC",
   },
-  sessionRowLeft: {
+  sessionDropdownText: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  viewDetailBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#FEF3C7",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 4,
-  },
-  sessionName: {
     fontSize: 14,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
   },
-  sessionMeta: {
+  sessionDropdownActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  sessionDropdownMeta: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
-    marginTop: 2,
-  },
-  selectedBadge: {
-    backgroundColor: "#D1FAE5",
-    borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  selectedBadgeText: {
-    fontSize: 11,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-    color: "#065F46",
+    paddingHorizontal: 2,
   },
 
   scanRowSkeleton: {
@@ -737,24 +718,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
     color: "#fff",
-  },
-
-  sessionBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "#ECFDF5",
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    marginTop: -6,
-  },
-  sessionBannerText: {
-    flex: 1,
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
   },
 
   modalBackdrop: {
