@@ -28,14 +28,12 @@ import { useScan } from "@/context/ScanContext";
 interface ItemRowProps {
   item: InventoryItem;
   count: number;
-  onIncrement: () => void;
-  onDecrement: () => void;
   onChangeCount: (value: number) => void;
   onTap: () => void;
   colors: ReturnType<typeof useColors>;
 }
 
-function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, colors }: ItemRowProps) {
+function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
   const [inputVal, setInputVal] = useState(String(count));
   const inputRef = useRef<TextInput>(null);
 
@@ -88,57 +86,27 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
         ) : null}
       </Pressable>
 
-      <View style={styles.countControls}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.controlBtn,
-            { backgroundColor: colors.secondary, borderColor: colors.border },
-            count === 0 && { opacity: 0.35 },
-            pressed && { opacity: 0.55 },
-          ]}
-          onPress={onDecrement}
-          hitSlop={8}
-          disabled={count === 0}
-          testID={`decrement-btn-${item.id}`}
-        >
-          <Text style={{ fontSize: 20, fontWeight: "600", color: colors.foreground, lineHeight: 22 }}>−</Text>
-        </Pressable>
-
-        <TextInput
-          ref={inputRef}
-          style={[
-            styles.countInput,
-            {
-              color: "#0A0A0A",
-              borderColor: isCounted ? "#16A34A" : colors.border,
-              backgroundColor: isCounted ? "#DCFCE7" : "#fff",
-            },
-          ]}
-          value={inputVal}
-          onChangeText={setInputVal}
-          onBlur={handleInputBlur}
-          onSubmitEditing={handleInputSubmit}
-          keyboardType="numeric"
-          returnKeyType="done"
-          selectTextOnFocus
-          textAlign="center"
-          maxLength={6}
-          testID={`count-input-${item.id}`}
-        />
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.controlBtn,
-            { backgroundColor: "#1B4332", borderColor: "#1B4332" },
-            pressed && { opacity: 0.75 },
-          ]}
-          onPress={onIncrement}
-          hitSlop={8}
-          testID={`increment-btn-${item.id}`}
-        >
-          <Text style={{ fontSize: 20, fontWeight: "600", color: "#fff", lineHeight: 22 }}>+</Text>
-        </Pressable>
-      </View>
+      <TextInput
+        ref={inputRef}
+        style={[
+          styles.countInput,
+          {
+            color: "#0A0A0A",
+            borderColor: isCounted ? "#16A34A" : colors.border,
+            backgroundColor: isCounted ? "#DCFCE7" : "#fff",
+          },
+        ]}
+        value={inputVal}
+        onChangeText={setInputVal}
+        onBlur={handleInputBlur}
+        onSubmitEditing={handleInputSubmit}
+        keyboardType="numeric"
+        returnKeyType="done"
+        selectTextOnFocus
+        textAlign="center"
+        maxLength={6}
+        testID={`count-input-${item.id}`}
+      />
     </View>
   );
 }
@@ -207,32 +175,6 @@ export default function CountScreen() {
       });
     }
   }, [allItems]);
-
-  const handleIncrement = useCallback(
-    (itemId: string) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      setLocalCounts((prev) => {
-        const next = { ...prev, [itemId]: (prev[itemId] ?? 0) + 1 };
-        saveCount(itemId, next[itemId]);
-        return next;
-      });
-    },
-    [saveCount]
-  );
-
-  const handleDecrement = useCallback(
-    (itemId: string) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      setLocalCounts((prev) => {
-        const cur = prev[itemId] ?? 0;
-        if (cur === 0) return prev;
-        const next = { ...prev, [itemId]: cur - 1 };
-        saveCount(itemId, next[itemId]);
-        return next;
-      });
-    },
-    [saveCount]
-  );
 
   const handleChangeCount = useCallback(
     (itemId: string, value: number) => {
@@ -361,14 +303,12 @@ export default function CountScreen() {
       <ItemRow
         item={item}
         count={localCounts[item.id] ?? item.currentCount}
-        onIncrement={() => handleIncrement(item.id)}
-        onDecrement={() => handleDecrement(item.id)}
         onChangeCount={(v) => handleChangeCount(item.id, v)}
         onTap={() => handleItemTap(item)}
         colors={colors}
       />
     ),
-    [localCounts, handleIncrement, handleDecrement, handleChangeCount, handleItemTap, colors]
+    [localCounts, handleChangeCount, handleItemTap, colors]
   );
 
   const keyExtractor = useCallback((item: InventoryItem) => item.id, []);
@@ -785,25 +725,12 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
   },
 
-  countControls: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  controlBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   countInput: {
-    width: 52,
-    height: 36,
+    width: 90,
+    height: 56,
     borderRadius: 8,
     borderWidth: 1.5,
-    fontSize: 16,
+    fontSize: 20,
     fontFamily: "Inter_600SemiBold",
     textAlign: "center",
     paddingHorizontal: 4,
