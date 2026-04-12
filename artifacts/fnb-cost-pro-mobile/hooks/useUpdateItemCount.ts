@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
@@ -10,6 +10,7 @@ export function useUpdateItemCount(sessionId: string) {
   const { backendUrl } = useScan();
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const pending = useRef<Record<string, number>>({});
+  const [hasSaveError, setHasSaveError] = useState(false);
 
   const patch = useCallback(
     async (itemId: string, count: number): Promise<void> => {
@@ -30,9 +31,11 @@ export function useUpdateItemCount(sessionId: string) {
           console.warn(
             `[useUpdateItemCount] PATCH failed for item ${itemId}: HTTP ${res.status}`
           );
+          setHasSaveError(true);
         }
       } catch (err) {
         console.warn(`[useUpdateItemCount] Network error saving item ${itemId}:`, err);
+        setHasSaveError(true);
       }
     },
     [getToken, backendUrl, sessionId]
@@ -64,6 +67,8 @@ export function useUpdateItemCount(sessionId: string) {
     );
   }, [patch]);
 
+  const clearSaveError = useCallback(() => setHasSaveError(false), []);
+
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === "background" || nextState === "inactive") {
@@ -77,5 +82,5 @@ export function useUpdateItemCount(sessionId: string) {
     };
   }, [flushAll]);
 
-  return { saveCount, flushAll };
+  return { saveCount, flushAll, hasSaveError, clearSaveError };
 }

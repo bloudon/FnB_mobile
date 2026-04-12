@@ -142,7 +142,7 @@ export default function CountScreen() {
   const topPad = Platform.OS === "web" ? 0 : insets.top;
 
   const { sections, allItems, isLoading, error, refetch } = useSessionInventory(id ?? "");
-  const { saveCount, flushAll } = useUpdateItemCount(id ?? "");
+  const { saveCount, flushAll, hasSaveError, clearSaveError } = useUpdateItemCount(id ?? "");
 
   const [localCounts, setLocalCounts] = useState<Record<string, number>>({});
 
@@ -318,6 +318,20 @@ export default function CountScreen() {
           </View>
         )}
       </View>
+
+      {hasSaveError && (
+        <Pressable
+          style={styles.saveErrorBanner}
+          onPress={clearSaveError}
+          testID="save-error-banner"
+        >
+          <Feather name="wifi-off" size={14} color="#fff" />
+          <Text style={styles.saveErrorText}>
+            Some counts may not have saved — tap to dismiss
+          </Text>
+          <Feather name="x" size={14} color="#fff" />
+        </Pressable>
+      )}
 
       {isLoading ? (
         <View style={styles.centeredContainer}>
@@ -558,5 +572,20 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     textAlign: "center",
     paddingHorizontal: 4,
+  },
+
+  saveErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: "#B45309",
+  },
+  saveErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#fff",
   },
 });

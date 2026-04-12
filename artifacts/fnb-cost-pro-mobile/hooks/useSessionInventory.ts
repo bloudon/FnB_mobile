@@ -65,6 +65,10 @@ function unwrapItems(json: unknown): Record<string, unknown>[] {
     const obj = json as Record<string, unknown>;
     if (Array.isArray(obj.items)) return obj.items as Record<string, unknown>[];
     if (Array.isArray(obj.data)) return obj.data as Record<string, unknown>[];
+    if (obj.data !== null && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+      const inner = obj.data as Record<string, unknown>;
+      if (Array.isArray(inner.items)) return inner.items as Record<string, unknown>[];
+    }
   }
   return [];
 }
