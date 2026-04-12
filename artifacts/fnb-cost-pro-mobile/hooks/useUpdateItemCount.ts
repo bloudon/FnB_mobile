@@ -26,8 +26,10 @@ export function useUpdateItemCount(sessionId: string) {
           body: JSON.stringify({ count }),
         });
         if (!res.ok) {
+          let body = "";
+          try { body = await res.text(); } catch {}
           console.warn(
-            `[useUpdateItemCount] PATCH HTTP ${res.status} — URL: ${url}`
+            `[useUpdateItemCount] PATCH HTTP ${res.status} — URL: ${url} — body: ${body}`
           );
           setHasSaveError(true);
         }

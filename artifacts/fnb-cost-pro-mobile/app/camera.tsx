@@ -54,8 +54,11 @@ export default function CameraScreen() {
     try {
       const formData = new FormData();
       for (let i = 0; i < uris.length; i++) {
-        const file = new File(uris[i]);
-        formData.append(`images[${i}]`, file);
+        formData.append(`images[${i}]`, {
+          uri: uris[i],
+          name: `image_${i}.jpg`,
+          type: "image/jpeg",
+        } as unknown as Blob);
       }
       if (selectedSessionId) {
         formData.append("sessionId", selectedSessionId);
