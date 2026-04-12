@@ -1,4 +1,5 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { AppState, AppStateStatus } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
@@ -14,7 +15,7 @@ export function useUpdateItemCount(sessionId: string) {
     async (itemId: string, count: number): Promise<void> => {
       try {
         const token = await getToken();
-        await fetch(
+        const res = await fetch(
           `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`,
           {
             method: "PATCH",
@@ -25,8 +26,13 @@ export function useUpdateItemCount(sessionId: string) {
             body: JSON.stringify({ count }),
           }
         );
-      } catch {
-        // silent — optimistic UI already applied locally
+        if (!res.ok) {
+          console.warn(
+            `[useUpdateItemCount] PATCH failed for item ${itemId}: HTTP ${res.status}`
+          );
+        }
+      } catch (err) {
+        console.warn(`[useUpdateItemCount] Network error saving item ${itemId}:`, err);
       }
     },
     [getToken, backendUrl, sessionId]
@@ -57,6 +63,19 @@ export function useUpdateItemCount(sessionId: string) {
       Object.entries(snapshot).map(([itemId, count]) => patch(itemId, count))
     );
   }, [patch]);
+
+  useEffect(() => {
+    const handleAppStateChange = (nextState: AppStateStatus) => {
+      if (nextState === "background" || nextState === "inactive") {
+        flushAll();
+      }
+    };
+    const sub = AppState.addEventListener("change", handleAppStateChange);
+    return () => {
+      sub.remove();
+      flushAll();
+    };
+  }, [flushAll]);
 
   return { saveCount, flushAll };
 }
