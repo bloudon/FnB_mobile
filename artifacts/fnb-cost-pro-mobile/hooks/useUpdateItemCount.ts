@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
-const DEBOUNCE_MS = 600;
+const DEBOUNCE_MS = 500;
 
 export function useUpdateItemCount(sessionId: string) {
   const { getToken } = useAuth();
@@ -11,7 +11,7 @@ export function useUpdateItemCount(sessionId: string) {
   const pending = useRef<Record<string, number>>({});
 
   const patch = useCallback(
-    async (itemId: string, count: number) => {
+    async (itemId: string, count: number): Promise<void> => {
       try {
         const token = await getToken();
         await fetch(
@@ -48,14 +48,14 @@ export function useUpdateItemCount(sessionId: string) {
     [patch]
   );
 
-  const flushAll = useCallback(() => {
+  const flushAll = useCallback(async (): Promise<void> => {
     Object.values(timers.current).forEach(clearTimeout);
     timers.current = {};
     const snapshot = { ...pending.current };
     pending.current = {};
-    for (const [itemId, count] of Object.entries(snapshot)) {
-      patch(itemId, count);
-    }
+    await Promise.all(
+      Object.entries(snapshot).map(([itemId, count]) => patch(itemId, count))
+    );
   }, [patch]);
 
   return { saveCount, flushAll };

@@ -10,7 +10,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Animated,
   Platform,
   Pressable,
   SectionList,
@@ -23,49 +22,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useSessionInventory, InventoryItem, InventorySection } from "@/hooks/useSessionInventory";
 import { useUpdateItemCount } from "@/hooks/useUpdateItemCount";
-
-function SkeletonRow() {
-  const anim = useRef(new Animated.Value(0.4)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(anim, { toValue: 0.4, duration: 700, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [anim]);
-  return (
-    <Animated.View style={[skeletonStyles.row, { opacity: anim }]}>
-      <View style={skeletonStyles.nameBlock} />
-      <View style={skeletonStyles.controls} />
-    </Animated.View>
-  );
-}
-
-const skeletonStyles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
-  },
-  nameBlock: {
-    flex: 1,
-    height: 14,
-    borderRadius: 6,
-    backgroundColor: "#E5E7EB",
-  },
-  controls: {
-    width: 120,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: "#E5E7EB",
-  },
-});
 
 interface ItemRowProps {
   item: InventoryItem;
@@ -257,8 +213,8 @@ export default function CountScreen() {
   const progress = totalItems > 0 ? countedItems / totalItems : 0;
   const progressPct = Math.round(progress * 100);
 
-  const handleBack = useCallback(() => {
-    flushAll();
+  const handleBack = useCallback(async () => {
+    await flushAll();
     if (router.canGoBack()) {
       router.back();
     } else {
