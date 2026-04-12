@@ -190,7 +190,8 @@ router.get(
     let itemWhere = eq(inventoryItems.companyId, companyId);
     if (filterCategoryId && typeof filterCategoryId === "string") {
       itemWhere = and(itemWhere, eq(inventoryItems.categoryId, filterCategoryId))!;
-    } else if (filterLocationId && typeof filterLocationId === "string") {
+    }
+    if (filterLocationId && typeof filterLocationId === "string") {
       itemWhere = and(itemWhere, eq(inventoryItems.locationId, filterLocationId))!;
     }
 
@@ -255,7 +256,8 @@ router.get(
     let itemWhere = eq(inventoryItems.companyId, companyId);
     if (filterCategoryId && typeof filterCategoryId === "string") {
       itemWhere = and(itemWhere, eq(inventoryItems.categoryId, filterCategoryId))!;
-    } else if (filterLocationId && typeof filterLocationId === "string") {
+    }
+    if (filterLocationId && typeof filterLocationId === "string") {
       itemWhere = and(itemWhere, eq(inventoryItems.locationId, filterLocationId))!;
     }
 

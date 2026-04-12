@@ -587,10 +587,7 @@ export default function HomeScreen() {
                 opacity: pressed || sessLoading ? 0.75 : 1,
               },
             ]}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/camera");
-            }}
+            onPress={handleScan}
             disabled={sessLoading}
             testID="scan-inventory-button"
           >
