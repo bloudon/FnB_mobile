@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { fetch } from "expo/fetch";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -26,7 +26,7 @@ const MAX_FRAMES = 5;
 export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { backendUrl, setLastResult, selectedSessionId, selectedItemId, scanCategoryId, scanLocationId } = useScan();
+  const { backendUrl, setLastResult, selectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, scanCategoryId, scanLocationId } = useScan();
   const { getToken, logout } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
@@ -36,8 +36,19 @@ export default function CameraScreen() {
 
   const frameCount = frames.length;
   const atMax = frameCount >= MAX_FRAMES;
+  const sweepInitiated = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (!sweepInitiated.current) {
+        setSelectedItemId(null);
+        setSelectedItemName(null);
+      }
+    };
+  }, [setSelectedItemId, setSelectedItemName]);
 
   const sweepImages = async (uris: string[]) => {
+    sweepInitiated.current = true;
     setIsUploading(true);
     let navigateToResults = false;
     try {

@@ -92,6 +92,8 @@ export default function HomeScreen() {
     setSelectedLocationId,
     setScanCategoryId,
     setScanLocationId,
+    setSelectedItemId,
+    setSelectedItemName,
   } = useScan();
 
   const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
@@ -164,6 +166,8 @@ export default function HomeScreen() {
       setScanCategoryId(null);
       setScanLocationId(null);
     }
+    setSelectedItemId(null);
+    setSelectedItemName(null);
     router.push("/camera");
   };
 
