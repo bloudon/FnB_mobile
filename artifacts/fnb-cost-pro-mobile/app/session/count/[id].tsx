@@ -138,7 +138,7 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, colors 
 export default function CountScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, sessionName } = useLocalSearchParams<{ id: string; sessionName?: string }>();
   const topPad = Platform.OS === "web" ? 0 : insets.top;
 
   const { sections, allItems, isLoading, error, refetch } = useSessionInventory(id ?? "");
@@ -294,7 +294,7 @@ export default function CountScreen() {
             <Feather name="arrow-left" size={20} color="#fff" />
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>
-            Count Items
+            {sessionName ? sessionName : "Count Items"}
           </Text>
           <View style={{ width: 40 }} />
         </View>
