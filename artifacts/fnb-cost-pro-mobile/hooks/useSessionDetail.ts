@@ -26,6 +26,42 @@ export interface SessionDetail {
   locations: SessionLocation[];
 }
 
+function num(v: unknown, fallback = 0): number {
+  return typeof v === "number" ? v : typeof v === "string" ? parseFloat(v) || fallback : fallback;
+}
+
+function str(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : fallback;
+}
+
+function normalizeGroup(raw: Record<string, unknown>): SessionCategory | SessionLocation {
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    itemCount: num(raw.itemCount ?? raw.item_count ?? raw.count),
+    value: num(raw.value ?? raw.totalValue ?? raw.total_value),
+  };
+}
+
+function normalizeSessionDetail(raw: Record<string, unknown>): SessionDetail {
+  const categories = Array.isArray(raw.categories)
+    ? (raw.categories as Record<string, unknown>[]).map(normalizeGroup)
+    : [];
+  const locations = Array.isArray(raw.locations)
+    ? (raw.locations as Record<string, unknown>[]).map(normalizeGroup)
+    : [];
+
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    startedAt: str(raw.startedAt ?? raw.started_at ?? raw.createdAt ?? raw.created_at),
+    totalItems: num(raw.totalItems ?? raw.total_items ?? raw.itemCount ?? raw.item_count),
+    totalValue: num(raw.totalValue ?? raw.total_value),
+    categories,
+    locations,
+  };
+}
+
 export function useSessionDetail(sessionId: string) {
   const { getToken } = useAuth();
   const { backendUrl } = useScan();
@@ -43,12 +79,17 @@ export function useSessionDetail(sessionId: string) {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
-        const json = (await res.json()) as SessionDetail;
-        setData(json);
+        const json = (await res.json()) as Record<string, unknown>;
+        if (__DEV__) {
+          console.log("[useSessionDetail] raw response:", JSON.stringify(json));
+        }
+        setData(normalizeSessionDetail(json));
       } else {
-        setError("Could not load session details.");
+        const status = res.status;
+        setError(`Could not load session details. (${status})`);
       }
-    } catch {
+    } catch (e) {
+      if (__DEV__) console.warn("[useSessionDetail] fetch error:", e);
       setError("Could not load session details.");
     } finally {
       setIsLoading(false);

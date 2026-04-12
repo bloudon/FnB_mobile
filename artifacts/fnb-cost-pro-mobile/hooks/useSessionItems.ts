@@ -12,6 +12,26 @@ export interface SessionItem {
   locationName: string | null;
 }
 
+function num(v: unknown, fallback = 0): number {
+  return typeof v === "number" ? v : typeof v === "string" ? parseFloat(v) || fallback : fallback;
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
+}
+
+function normalizeItem(raw: Record<string, unknown>): SessionItem {
+  return {
+    id: typeof raw.id === "string" ? raw.id : String(raw.id ?? ""),
+    name: typeof raw.name === "string" ? raw.name : "",
+    quantity: num(raw.quantity ?? raw.qty ?? raw.count),
+    unit: str(raw.unit ?? raw.unitName ?? raw.unit_name),
+    value: num(raw.value ?? raw.totalValue ?? raw.total_value ?? raw.price),
+    categoryName: str(raw.categoryName ?? raw.category_name ?? raw.category),
+    locationName: str(raw.locationName ?? raw.location_name ?? raw.location),
+  };
+}
+
 export function useSessionItems(
   sessionId: string,
   filter: { categoryId?: string; locationId?: string }
@@ -37,11 +57,16 @@ export function useSessionItems(
       });
       if (res.ok) {
         const json = (await res.json()) as unknown;
-        setItems(Array.isArray(json) ? (json as SessionItem[]) : []);
+        if (__DEV__) {
+          console.log("[useSessionItems] raw response:", JSON.stringify(json));
+        }
+        const raw = Array.isArray(json) ? (json as Record<string, unknown>[]) : [];
+        setItems(raw.map(normalizeItem));
       } else {
-        setError("Could not load items.");
+        setError(`Could not load items. (${res.status})`);
       }
-    } catch {
+    } catch (e) {
+      if (__DEV__) console.warn("[useSessionItems] fetch error:", e);
       setError("Could not load items.");
     } finally {
       setIsLoading(false);
