@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
@@ -121,10 +121,6 @@ export function useSessionInventory(sessionId: string) {
       setIsLoading(false);
     }
   }, [getToken, backendUrl, sessionId]);
-
-  useEffect(() => {
-    if (sessionId) refetch();
-  }, [refetch, sessionId]);
 
   return { sections, allItems, isLoading, error, refetch };
 }
