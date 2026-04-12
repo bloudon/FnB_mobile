@@ -143,7 +143,7 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, 
 export default function CountScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { setSelectedItemId, setSelectedItemName } = useScan();
+  const { setSelectedItemId, setSelectedItemName, setScanCategoryId, setScanLocationId } = useScan();
   const {
     id,
     sessionName,
@@ -255,8 +255,18 @@ export default function CountScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setSelectedItemId(null);
     setSelectedItemName(null);
+    if (categoryId) {
+      setScanCategoryId(categoryId);
+      setScanLocationId(null);
+    } else if (locationId) {
+      setScanCategoryId(null);
+      setScanLocationId(locationId);
+    } else {
+      setScanCategoryId(null);
+      setScanLocationId(null);
+    }
     router.push("/camera");
-  }, [setSelectedItemId, setSelectedItemName]);
+  }, [setSelectedItemId, setSelectedItemName, setScanCategoryId, setScanLocationId, categoryId, locationId]);
 
   const { countedItems, totalItems } = useMemo(() => {
     const total = allItems.length;

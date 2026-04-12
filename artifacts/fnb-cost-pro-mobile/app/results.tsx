@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -114,6 +114,8 @@ export default function ResultsScreen() {
   const [applied, setApplied] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applyCountStr, setApplyCountStr] = useState("0");
+  const autoApplyAttempted = useRef(false);
+  const appliedItemNameRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (lastResult?.success) {
@@ -184,17 +186,13 @@ export default function ResultsScreen() {
     }
   }, [suggestedCount]);
 
-  const handleApplyToItem = async () => {
-    if (!selectedItemId || !selectedSessionId) return;
-    const count = parseInt(applyCountStr, 10);
-    if (isNaN(count) || count < 0) return;
-
+  const doApply = useCallback(async (itemId: string, sessionId: string, count: number) => {
     setApplying(true);
     setApplyError(null);
     try {
       const token = await getToken();
       const res = await fetch(
-        `${backendUrl}/api/mobile/sessions/${selectedSessionId}/inventory/${selectedItemId}`,
+        `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`,
         {
           method: "PATCH",
           headers: {
@@ -206,9 +204,14 @@ export default function ResultsScreen() {
       );
       if (res.ok) {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        appliedItemNameRef.current = selectedItemName;
         setApplied(true);
         setSelectedItemId(null);
         setSelectedItemName(null);
+        setTimeout(() => {
+          router.back();
+          setTimeout(() => router.back(), 320);
+        }, 800);
       } else {
         setApplyError(`Failed to save count. (${res.status})`);
       }
@@ -217,6 +220,28 @@ export default function ResultsScreen() {
     } finally {
       setApplying(false);
     }
+  }, [backendUrl, getToken, setSelectedItemId, setSelectedItemName]);
+
+  useEffect(() => {
+    if (
+      selectedItemId &&
+      selectedSessionId &&
+      success &&
+      suggestedCount !== null &&
+      !autoApplyAttempted.current &&
+      !applying &&
+      !applied
+    ) {
+      autoApplyAttempted.current = true;
+      doApply(selectedItemId, selectedSessionId, suggestedCount);
+    }
+  }, [selectedItemId, selectedSessionId, success, suggestedCount, applying, applied, doApply]);
+
+  const handleApplyToItem = async () => {
+    if (!selectedItemId || !selectedSessionId) return;
+    const count = parseInt(applyCountStr, 10);
+    if (isNaN(count) || count < 0) return;
+    await doApply(selectedItemId, selectedSessionId, count);
   };
 
   const showItemApply = !applied && !!selectedItemId && !!selectedSessionId && success;
@@ -231,7 +256,23 @@ export default function ResultsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {showItemApply && (
+        {applying && autoApplyAttempted.current && (
+          <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={styles.applyIconWrap}>
+                <ActivityIndicator size="small" color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>Applying count automatically…</Text>
+                <Text style={styles.applyCardSub} numberOfLines={1}>
+                  {selectedItemName ?? "Selected item"}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {showItemApply && !applying && suggestedCount === null && (
           <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
             <View style={styles.applyCardHeader}>
               <View style={styles.applyIconWrap}>
@@ -245,11 +286,9 @@ export default function ResultsScreen() {
               </View>
             </View>
 
-            {suggestedCount !== null && (
-              <Text style={styles.applyHint}>
-                AI suggested count: <Text style={{ fontWeight: "700" }}>{suggestedCount}</Text>
-              </Text>
-            )}
+            <Text style={styles.applyHint}>
+              No matching count found. Enter the count manually.
+            </Text>
 
             <View style={styles.applyInputRow}>
               <Text style={styles.applyInputLabel}>Count to apply</Text>
@@ -278,14 +317,8 @@ export default function ResultsScreen() {
               disabled={applying}
               testID="apply-count-btn"
             >
-              {applying ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Feather name="check" size={18} color="#fff" />
-              )}
-              <Text style={styles.applyBtnText}>
-                {applying ? "Saving…" : "Apply Count"}
-              </Text>
+              <Feather name="check" size={18} color="#fff" />
+              <Text style={styles.applyBtnText}>Apply Count</Text>
             </Pressable>
           </View>
         )}
@@ -294,7 +327,7 @@ export default function ResultsScreen() {
           <View style={[styles.appliedBanner]}>
             <Feather name="check-circle" size={18} color="#059669" />
             <Text style={styles.appliedText}>
-              Count applied to {selectedItemName ?? "item"} successfully.
+              Count saved for {appliedItemNameRef.current ?? "item"}. Returning…
             </Text>
           </View>
         )}

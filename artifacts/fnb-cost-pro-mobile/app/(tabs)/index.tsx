@@ -90,6 +90,8 @@ export default function HomeScreen() {
     setSelectedSessionId,
     selectedLocationId,
     setSelectedLocationId,
+    setScanCategoryId,
+    setScanLocationId,
   } = useScan();
 
   const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
@@ -152,6 +154,16 @@ export default function HomeScreen() {
 
   const handleScan = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (selectedGroupType === "category" && selectedGroupId) {
+      setScanCategoryId(selectedGroupId);
+      setScanLocationId(null);
+    } else if (selectedGroupType === "location" && selectedGroupId) {
+      setScanCategoryId(null);
+      setScanLocationId(selectedGroupId);
+    } else {
+      setScanCategoryId(null);
+      setScanLocationId(null);
+    }
     router.push("/camera");
   };
 
@@ -159,7 +171,6 @@ export default function HomeScreen() {
     setShowPicker(false);
     setSelectedSessionId(session?.id ?? null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push("/camera");
   };
 
   const handlePickLocation = async (locationId: string) => {
@@ -608,7 +619,7 @@ export default function HomeScreen() {
               Select Inventory Session
             </Text>
             <Text style={[styles.modalSubtitle, { color: colors.mutedForeground }]}>
-              Choose a session to group this scan, or scan without one.
+              Choose a session to count. Then pick a segment to start.
             </Text>
 
             <View style={styles.modalList}>
@@ -640,19 +651,6 @@ export default function HomeScreen() {
               ))}
             </View>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.noSessionBtn,
-                { borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
-              ]}
-              onPress={() => handlePickSession(null)}
-              testID="picker-no-session"
-            >
-              <Feather name="camera" size={18} color={colors.mutedForeground} />
-              <Text style={[styles.noSessionText, { color: colors.mutedForeground }]}>
-                Scan without a session
-              </Text>
-            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -1057,20 +1055,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     marginTop: 2,
-  },
-  noSessionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingVertical: 14,
-    marginTop: 8,
-  },
-  noSessionText: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    fontWeight: "500",
   },
 });
