@@ -1,8 +1,7 @@
 import { Feather } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Platform,
   Pressable,
@@ -58,9 +57,11 @@ export default function SessionItemsScreen() {
 
   const { items, isLoading, error, refetch } = useSessionItems(sessionId ?? "", filter);
 
-  useEffect(() => {
-    if (sessionId && groupId) refetch();
-  }, [sessionId, groupId]);
+  useFocusEffect(
+    useCallback(() => {
+      if (sessionId && groupId) refetch();
+    }, [sessionId, groupId, refetch])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -92,6 +93,9 @@ export default function SessionItemsScreen() {
       {isLoading && !refreshing ? (
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          }
         >
           {[0, 1, 2, 3, 4].map((i) => (
             <View key={i} style={[styles.itemRow, { borderColor: colors.border }]}>
@@ -104,13 +108,18 @@ export default function SessionItemsScreen() {
           ))}
         </ScrollView>
       ) : error ? (
-        <View style={styles.centerBox}>
+        <ScrollView
+          contentContainerStyle={[styles.centerBox, { flexGrow: 1 }]}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          }
+        >
           <Feather name="alert-circle" size={28} color={colors.destructive} />
           <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
           <Pressable style={[styles.retryBtn, { borderColor: colors.primary }]} onPress={refetch}>
             <Text style={[styles.retryText, { color: colors.primary }]}>Try Again</Text>
           </Pressable>
-        </View>
+        </ScrollView>
       ) : (
         <ScrollView
           style={styles.scroll}

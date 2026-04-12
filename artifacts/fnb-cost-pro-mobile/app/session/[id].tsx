@@ -1,9 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Platform,
   Pressable,
@@ -63,9 +62,11 @@ export default function SessionDetailScreen() {
 
   const topPad = Platform.OS === "web" ? 0 : insets.top;
 
-  useEffect(() => {
-    if (id) refetch();
-  }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      if (id) refetch();
+    }, [id, refetch])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
