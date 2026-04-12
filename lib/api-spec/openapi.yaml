@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: mobile
+    description: Mobile companion app endpoints (JWT Bearer auth)
 paths:
   /healthz:
     get:
@@ -24,7 +26,228 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /mobile/login:
+    post:
+      operationId: mobileLogin
+      tags: [mobile]
+      summary: Authenticate a mobile user
+      description: Returns a Bearer token for subsequent mobile API calls.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileLoginRequest"
+      responses:
+        "200":
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileLoginResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/dashboard:
+    get:
+      operationId: mobileDashboard
+      tags: [mobile]
+      summary: Home screen dashboard data
+      description: Returns business info and recent scan history for the authenticated user.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileDashboardResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sessions/active:
+    get:
+      operationId: mobileActiveSessions
+      tags: [mobile]
+      summary: List active inventory sessions
+      description: Returns all open (not yet completed) inventory count sessions for the user's company.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Array of active sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActiveSession"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sessions/{sessionId}:
+    get:
+      operationId: mobileSessionDetail
+      tags: [mobile]
+      summary: Session detail with category and location breakdown
+      description: |
+        Returns full detail for a single inventory session including totals and
+        a breakdown of item counts and values grouped by category and by location.
+        Both arrays come directly from the VPS database — the same categories and
+        locations used in the desktop inventory session view.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The inventory session UUID
+      responses:
+        "200":
+          description: Session detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionDetailResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Session not found or does not belong to the user's company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sessions/{sessionId}/items:
+    get:
+      operationId: mobileSessionItems
+      tags: [mobile]
+      summary: Filtered item list for a session
+      description: |
+        Returns all counted items in a session, optionally filtered by category or location.
+        Exactly one of `categoryId` or `locationId` should be provided; if neither is provided,
+        all items in the session are returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The inventory session UUID
+        - name: categoryId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter items to this category only
+        - name: locationId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Filter items to this location only
+      responses:
+        "200":
+          description: Array of counted items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SessionItem"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /mobile/sweep-scan:
+    post:
+      operationId: mobileSweepScan
+      tags: [mobile]
+      summary: Submit shelf/invoice photos for GPT-4o analysis
+      description: |
+        Accepts up to 5 image frames as multipart form data. The server sends them
+        to GPT-4o which identifies and counts inventory items. Optionally associates
+        the scan with an active inventory session.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                images[0]:
+                  type: string
+                  format: binary
+                images[1]:
+                  type: string
+                  format: binary
+                images[2]:
+                  type: string
+                  format: binary
+                images[3]:
+                  type: string
+                  format: binary
+                images[4]:
+                  type: string
+                  format: binary
+                sessionId:
+                  type: string
+                  format: uuid
+                  description: Optional — links the scan to an active session
+      responses:
+        "200":
+          description: Scan results from GPT-4o analysis
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +257,183 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    MobileLoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    MobileLoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Bearer token for subsequent API calls
+        userId:
+          type: string
+        companyId:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+      required:
+        - token
+
+    MobileDashboardResponse:
+      type: object
+      properties:
+        businessName:
+          type: string
+        locationName:
+          type: string
+          nullable: true
+        recentScans:
+          type: array
+          items:
+            $ref: "#/components/schemas/DashboardScan"
+      required:
+        - businessName
+        - recentScans
+
+    DashboardScan:
+      type: object
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        frameCount:
+          type: integer
+        itemCount:
+          type: integer
+        sessionId:
+          type: string
+          nullable: true
+        sessionName:
+          type: string
+          nullable: true
+      required:
+        - id
+        - createdAt
+        - frameCount
+        - itemCount
+
+    ActiveSession:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        scanCount:
+          type: integer
+      required:
+        - id
+        - name
+        - startedAt
+        - scanCount
+
+    SessionDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        totalItems:
+          type: integer
+          description: Total number of distinct items counted in this session
+        totalValue:
+          type: number
+          format: float
+          description: Total inventory value of all counted items
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionGroup"
+          description: Item counts grouped by inventory category
+        locations:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionGroup"
+          description: Item counts grouped by storage location
+      required:
+        - id
+        - name
+        - startedAt
+        - totalItems
+        - totalValue
+        - categories
+        - locations
+
+    SessionGroup:
+      type: object
+      description: A category or location group within a session
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        itemCount:
+          type: integer
+        value:
+          type: number
+          format: float
+      required:
+        - id
+        - name
+        - itemCount
+        - value
+
+    SessionItem:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: number
+          format: float
+        unit:
+          type: string
+          nullable: true
+        value:
+          type: number
+          format: float
+        categoryName:
+          type: string
+          nullable: true
+        locationName:
+          type: string
+          nullable: true
+      required:
+        - id
+        - name
+        - quantity
+        - value
