@@ -173,108 +173,156 @@ export default function SessionDetailScreen() {
               </View>
             </View>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.scanBtn,
-                { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
-              ]}
-              onPress={handleScanIntoSession}
-            >
-              <Feather name="camera" size={18} color="#fff" />
-              <Text style={styles.scanBtnText}>Scan into this Session</Text>
-            </Pressable>
-
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={styles.sectionHeader}>
-                <Feather name="tag" size={15} color={colors.primary} />
-                <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Categories</Text>
-                <Text style={[styles.sectionCount, { color: colors.mutedForeground }]}>
-                  {categories.length}
-                </Text>
-              </View>
-              {categories.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                    No categories yet
+            {categories.length === 0 && locations.length === 0 ? (
+              <>
+                <View style={[styles.emptySessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={[styles.emptySessionIcon, { backgroundColor: colors.secondary }]}>
+                    <Feather name="clipboard" size={28} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.emptySessionTitle, { color: colors.foreground }]}>
+                    No items counted yet
                   </Text>
-                </View>
-              ) : (
-                <View style={styles.cardGrid}>
-                  {categories.map((cat) => (
-                    <Pressable
-                      key={cat.id}
-                      style={({ pressed }) => [
-                        styles.groupCard,
-                        { backgroundColor: colors.secondary, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
-                      ]}
-                      onPress={() => handleViewGroup("category", cat.id, cat.name)}
-                      testID={`category-card-${cat.id}`}
-                    >
-                      <Text style={[styles.groupCardName, { color: colors.foreground }]} numberOfLines={2}>
-                        {cat.name}
-                      </Text>
-                      <View style={styles.groupCardStats}>
-                        <Text style={[styles.groupCardCount, { color: colors.primary }]}>
-                          {cat.itemCount} {cat.itemCount === 1 ? "item" : "items"}
-                        </Text>
-                        <Text style={[styles.groupCardValue, { color: colors.mutedForeground }]}>
-                          {formatCurrency(cat.value)}
-                        </Text>
-                      </View>
-                      <View style={styles.groupCardArrow}>
-                        <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-            </View>
-
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={styles.sectionHeader}>
-                <Feather name="map-pin" size={15} color={colors.primary} />
-                <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Locations</Text>
-                <Text style={[styles.sectionCount, { color: colors.mutedForeground }]}>
-                  {locations.length}
-                </Text>
-              </View>
-              {locations.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                    No locations yet
+                  <Text style={[styles.emptySessionBody, { color: colors.mutedForeground }]}>
+                    Use the camera to scan shelves or invoices, or tap{" "}
+                    <Text style={{ fontWeight: "700", color: colors.foreground }}>Start Counting</Text>
+                    {" "}to enter quantities manually.
                   </Text>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.startCountingBtn,
+                      { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
+                    ]}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      router.push({
+                        pathname: "/session/count/[id]",
+                        params: { id: id ?? "" },
+                      });
+                    }}
+                  >
+                    <Feather name="edit-3" size={16} color="#fff" />
+                    <Text style={styles.startCountingBtnText}>Start Counting</Text>
+                  </Pressable>
                 </View>
-              ) : (
-                <View style={styles.cardGrid}>
-                  {locations.map((loc) => (
-                    <Pressable
-                      key={loc.id}
-                      style={({ pressed }) => [
-                        styles.groupCard,
-                        { backgroundColor: colors.secondary, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
-                      ]}
-                      onPress={() => handleViewGroup("location", loc.id, loc.name)}
-                      testID={`location-card-${loc.id}`}
-                    >
-                      <Text style={[styles.groupCardName, { color: colors.foreground }]} numberOfLines={2}>
-                        {loc.name}
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.scanBtn,
+                    { backgroundColor: "#D97706", opacity: pressed ? 0.8 : 1 },
+                  ]}
+                  onPress={handleScanIntoSession}
+                >
+                  <Feather name="camera" size={18} color="#fff" />
+                  <Text style={styles.scanBtnText}>Scan Shelves / Invoice</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.scanBtn,
+                    { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
+                  ]}
+                  onPress={handleScanIntoSession}
+                >
+                  <Feather name="camera" size={18} color="#fff" />
+                  <Text style={styles.scanBtnText}>Scan into this Session</Text>
+                </Pressable>
+
+                <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={styles.sectionHeader}>
+                    <Feather name="tag" size={15} color={colors.primary} />
+                    <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Categories</Text>
+                    <Text style={[styles.sectionCount, { color: colors.mutedForeground }]}>
+                      {categories.length}
+                    </Text>
+                  </View>
+                  {categories.length === 0 ? (
+                    <View style={styles.emptyState}>
+                      <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                        No categories yet
                       </Text>
-                      <View style={styles.groupCardStats}>
-                        <Text style={[styles.groupCardCount, { color: colors.primary }]}>
-                          {loc.itemCount} {loc.itemCount === 1 ? "item" : "items"}
-                        </Text>
-                        <Text style={[styles.groupCardValue, { color: colors.mutedForeground }]}>
-                          {formatCurrency(loc.value)}
-                        </Text>
-                      </View>
-                      <View style={styles.groupCardArrow}>
-                        <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
-                      </View>
-                    </Pressable>
-                  ))}
+                    </View>
+                  ) : (
+                    <View style={styles.cardGrid}>
+                      {categories.map((cat) => (
+                        <Pressable
+                          key={cat.id}
+                          style={({ pressed }) => [
+                            styles.groupCard,
+                            { backgroundColor: colors.secondary, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
+                          ]}
+                          onPress={() => handleViewGroup("category", cat.id, cat.name)}
+                          testID={`category-card-${cat.id}`}
+                        >
+                          <Text style={[styles.groupCardName, { color: colors.foreground }]} numberOfLines={2}>
+                            {cat.name}
+                          </Text>
+                          <View style={styles.groupCardStats}>
+                            <Text style={[styles.groupCardCount, { color: colors.primary }]}>
+                              {cat.itemCount} {cat.itemCount === 1 ? "item" : "items"}
+                            </Text>
+                            <Text style={[styles.groupCardValue, { color: colors.mutedForeground }]}>
+                              {formatCurrency(cat.value)}
+                            </Text>
+                          </View>
+                          <View style={styles.groupCardArrow}>
+                            <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                 </View>
-              )}
-            </View>
+
+                <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={styles.sectionHeader}>
+                    <Feather name="map-pin" size={15} color={colors.primary} />
+                    <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Locations</Text>
+                    <Text style={[styles.sectionCount, { color: colors.mutedForeground }]}>
+                      {locations.length}
+                    </Text>
+                  </View>
+                  {locations.length === 0 ? (
+                    <View style={styles.emptyState}>
+                      <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                        No locations yet
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.cardGrid}>
+                      {locations.map((loc) => (
+                        <Pressable
+                          key={loc.id}
+                          style={({ pressed }) => [
+                            styles.groupCard,
+                            { backgroundColor: colors.secondary, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
+                          ]}
+                          onPress={() => handleViewGroup("location", loc.id, loc.name)}
+                          testID={`location-card-${loc.id}`}
+                        >
+                          <Text style={[styles.groupCardName, { color: colors.foreground }]} numberOfLines={2}>
+                            {loc.name}
+                          </Text>
+                          <View style={styles.groupCardStats}>
+                            <Text style={[styles.groupCardCount, { color: colors.primary }]}>
+                              {loc.itemCount} {loc.itemCount === 1 ? "item" : "items"}
+                            </Text>
+                            <Text style={[styles.groupCardValue, { color: colors.mutedForeground }]}>
+                              {formatCurrency(loc.value)}
+                            </Text>
+                          </View>
+                          <View style={styles.groupCardArrow}>
+                            <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              </>
+            )}
           </>
         )}
       </ScrollView>
@@ -423,6 +471,51 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
+  },
+
+  emptySessionCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 24,
+    alignItems: "center",
+    gap: 12,
+  },
+  emptySessionIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  emptySessionTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+  },
+  emptySessionBody: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 21,
+  },
+  startCountingBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+    borderRadius: 12,
+    marginTop: 4,
+    alignSelf: "stretch",
+  },
+  startCountingBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
   },
 
   errorBox: {

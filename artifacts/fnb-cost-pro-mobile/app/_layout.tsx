@@ -81,6 +81,10 @@ function RootLayoutNav() {
           name="session/items"
           options={{ headerShown: false }}
         />
+        <Stack.Screen
+          name="session/count/[id]"
+          options={{ headerShown: false }}
+        />
       </Stack>
     </AuthGate>
   );

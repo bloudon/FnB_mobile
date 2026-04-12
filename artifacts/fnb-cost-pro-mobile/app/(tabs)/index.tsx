@@ -101,7 +101,12 @@ export default function HomeScreen() {
 
   const handleScan = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (sessions.length > 0) {
+    const alreadySelected =
+      selectedSessionId !== null &&
+      sessions.some((s) => s.id === selectedSessionId);
+    if (alreadySelected) {
+      router.push("/camera");
+    } else if (sessions.length > 0) {
       setShowPicker(true);
     } else {
       setSelectedSessionId(null);
