@@ -89,7 +89,10 @@ function groupByCategory(items: InventoryItem[]): InventorySection[] {
   return Array.from(map.values());
 }
 
-export function useSessionInventory(sessionId: string) {
+export function useSessionInventory(
+  sessionId: string,
+  filter?: { categoryId?: string; locationId?: string }
+) {
   const { getToken } = useAuth();
   const { backendUrl } = useScan();
   const [sections, setSections] = useState<InventorySection[]>([]);
@@ -103,10 +106,14 @@ export function useSessionInventory(sessionId: string) {
     setError(null);
     try {
       const token = await getToken();
-      const res = await fetch(
-        `${backendUrl}/api/mobile/sessions/${sessionId}/inventory`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
-      );
+      const params = new URLSearchParams();
+      if (filter?.categoryId) params.set("categoryId", filter.categoryId);
+      if (filter?.locationId) params.set("locationId", filter.locationId);
+      const qs = params.toString();
+      const url = `${backendUrl}/api/mobile/sessions/${sessionId}/inventory${qs ? `?${qs}` : ""}`;
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const json = (await res.json()) as unknown;
         const items = unwrapItems(json).map(normalizeItem);
@@ -124,7 +131,7 @@ export function useSessionInventory(sessionId: string) {
     } finally {
       setIsLoading(false);
     }
-  }, [getToken, backendUrl, sessionId]);
+  }, [getToken, backendUrl, sessionId, filter?.categoryId, filter?.locationId]);
 
   return { sections, allItems, isLoading, error, refetch };
 }

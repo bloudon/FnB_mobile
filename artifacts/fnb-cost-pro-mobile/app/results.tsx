@@ -1,18 +1,21 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
+import { useAuth } from "@/context/AuthContext";
 
 type Confidence = "high" | "medium" | "low";
 
@@ -86,10 +89,31 @@ function getNotes(data: unknown): string[] {
   return n.filter((x): x is string => typeof x === "string");
 }
 
+function parseNumericCount(value: string): number | null {
+  if (!value || value === "—") return null;
+  const match = value.match(/^(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : null;
+}
+
 export default function ResultsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { lastResult, setLastResult } = useScan();
+  const { getToken } = useAuth();
+  const {
+    lastResult,
+    setLastResult,
+    selectedItemId,
+    setSelectedItemId,
+    selectedItemName,
+    setSelectedItemName,
+    selectedSessionId,
+    backendUrl,
+  } = useScan();
+
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const [applyCountStr, setApplyCountStr] = useState("0");
 
   useEffect(() => {
     if (lastResult?.success) {
@@ -106,6 +130,8 @@ export default function ResultsScreen() {
 
   const handleHome = () => {
     setLastResult(null);
+    setSelectedItemId(null);
+    setSelectedItemName(null);
     router.replace("/");
   };
 
@@ -140,6 +166,61 @@ export default function ResultsScreen() {
   const frameCount = data !== undefined ? getFrameCount(data) : null;
   const notes = data !== undefined ? getNotes(data) : [];
 
+  const suggestedCount = useMemo(() => {
+    if (!selectedItemId || !selectedItemName || !items.length) return null;
+    const normalizedName = selectedItemName.toLowerCase().trim();
+    const nameMatch = items.find(
+      (i) =>
+        i.name.toLowerCase().includes(normalizedName) ||
+        normalizedName.includes(i.name.toLowerCase())
+    );
+    const picked = nameMatch ?? (items.length === 1 ? items[0] : null);
+    return picked ? parseNumericCount(picked.value) : null;
+  }, [selectedItemId, selectedItemName, items]);
+
+  useEffect(() => {
+    if (suggestedCount !== null) {
+      setApplyCountStr(String(suggestedCount));
+    }
+  }, [suggestedCount]);
+
+  const handleApplyToItem = async () => {
+    if (!selectedItemId || !selectedSessionId) return;
+    const count = parseInt(applyCountStr, 10);
+    if (isNaN(count) || count < 0) return;
+
+    setApplying(true);
+    setApplyError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(
+        `${backendUrl}/api/mobile/sessions/${selectedSessionId}/inventory/${selectedItemId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ count }),
+        }
+      );
+      if (res.ok) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setApplied(true);
+        setSelectedItemId(null);
+        setSelectedItemName(null);
+      } else {
+        setApplyError(`Failed to save count. (${res.status})`);
+      }
+    } catch {
+      setApplyError("Network error. Could not save count.");
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const showItemApply = !applied && !!selectedItemId && !!selectedSessionId && success;
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
@@ -150,6 +231,74 @@ export default function ResultsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {showItemApply && (
+          <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={styles.applyIconWrap}>
+                <Feather name="zap" size={20} color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>Apply count to item</Text>
+                <Text style={styles.applyCardSub} numberOfLines={1}>
+                  {selectedItemName ?? "Selected item"}
+                </Text>
+              </View>
+            </View>
+
+            {suggestedCount !== null && (
+              <Text style={styles.applyHint}>
+                AI suggested count: <Text style={{ fontWeight: "700" }}>{suggestedCount}</Text>
+              </Text>
+            )}
+
+            <View style={styles.applyInputRow}>
+              <Text style={styles.applyInputLabel}>Count to apply</Text>
+              <TextInput
+                style={[styles.applyInput, { borderColor: "#D97706" }]}
+                value={applyCountStr}
+                onChangeText={setApplyCountStr}
+                keyboardType="numeric"
+                returnKeyType="done"
+                selectTextOnFocus
+                maxLength={6}
+                testID="apply-count-input"
+              />
+            </View>
+
+            {applyError ? (
+              <Text style={styles.applyErrorText}>{applyError}</Text>
+            ) : null}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.applyBtn,
+                { opacity: pressed || applying ? 0.75 : 1 },
+              ]}
+              onPress={handleApplyToItem}
+              disabled={applying}
+              testID="apply-count-btn"
+            >
+              {applying ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Feather name="check" size={18} color="#fff" />
+              )}
+              <Text style={styles.applyBtnText}>
+                {applying ? "Saving…" : "Apply Count"}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {applied && (
+          <View style={[styles.appliedBanner]}>
+            <Feather name="check-circle" size={18} color="#059669" />
+            <Text style={styles.appliedText}>
+              Count applied to {selectedItemName ?? "item"} successfully.
+            </Text>
+          </View>
+        )}
+
         <View
           style={[
             styles.statusCard,
@@ -406,6 +555,108 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
   },
+
+  applyCard: {
+    borderRadius: 14,
+    borderWidth: 2,
+    backgroundColor: "#FFFBEB",
+    padding: 16,
+    gap: 12,
+  },
+  applyCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  applyIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: "#FEF3C7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  applyCardTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#78350F",
+  },
+  applyCardSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#B45309",
+    marginTop: 1,
+  },
+  applyHint: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#92400E",
+  },
+  applyInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  applyInputLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+    color: "#78350F",
+  },
+  applyInput: {
+    width: 80,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 2,
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    textAlign: "center",
+    backgroundColor: "#fff",
+    color: "#78350F",
+  },
+  applyErrorText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#DC2626",
+  },
+  applyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 12,
+    backgroundColor: "#D97706",
+    paddingVertical: 13,
+  },
+  applyBtnText: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
+  },
+
+  appliedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 12,
+    backgroundColor: "#F0FDF4",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    padding: 14,
+  },
+  appliedText: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+    color: "#059669",
+  },
+
   statusCard: {
     flexDirection: "row",
     alignItems: "center",

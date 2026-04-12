@@ -176,6 +176,7 @@ router.get(
   async (req, res) => {
     const { sessionId } = req.params;
     const companyId = req.user!.companyId;
+    const { categoryId: filterCategoryId, locationId: filterLocationId } = req.query;
 
     const session = await db.query.sessions.findFirst({
       where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
@@ -184,6 +185,13 @@ router.get(
     if (!session) {
       res.status(404).json({ error: "Session not found" });
       return;
+    }
+
+    let itemWhere = eq(inventoryItems.companyId, companyId);
+    if (filterCategoryId && typeof filterCategoryId === "string") {
+      itemWhere = and(itemWhere, eq(inventoryItems.categoryId, filterCategoryId))!;
+    } else if (filterLocationId && typeof filterLocationId === "string") {
+      itemWhere = and(itemWhere, eq(inventoryItems.locationId, filterLocationId))!;
     }
 
     const items = await db
@@ -208,7 +216,7 @@ router.get(
           eq(sessionCountLines.sessionId, sessionId)
         )
       )
-      .where(eq(inventoryItems.companyId, companyId));
+      .where(itemWhere);
 
     res.json(
       items.map((item) => ({
@@ -220,6 +228,75 @@ router.get(
         locationId: item.locationId ?? null,
         locationName: item.locationName ?? null,
         currentCount: Number(item.currentCount),
+        expectedCount:
+          item.expectedCount != null ? Number(item.expectedCount) : null,
+      }))
+    );
+  }
+);
+
+router.get(
+  "/sessions/:sessionId/items",
+  requireAuth,
+  async (req, res) => {
+    const { sessionId } = req.params;
+    const companyId = req.user!.companyId;
+    const { categoryId: filterCategoryId, locationId: filterLocationId } = req.query;
+
+    const session = await db.query.sessions.findFirst({
+      where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+    });
+
+    if (!session) {
+      res.status(404).json({ error: "Session not found" });
+      return;
+    }
+
+    let itemWhere = eq(inventoryItems.companyId, companyId);
+    if (filterCategoryId && typeof filterCategoryId === "string") {
+      itemWhere = and(itemWhere, eq(inventoryItems.categoryId, filterCategoryId))!;
+    } else if (filterLocationId && typeof filterLocationId === "string") {
+      itemWhere = and(itemWhere, eq(inventoryItems.locationId, filterLocationId))!;
+    }
+
+    const items = await db
+      .select({
+        id: inventoryItems.id,
+        name: inventoryItems.name,
+        unit: inventoryItems.unit,
+        categoryId: inventoryItems.categoryId,
+        categoryName: categories.name,
+        locationId: inventoryItems.locationId,
+        locationName: locations.name,
+        currentCount: sql<number>`COALESCE(${sessionCountLines.currentCount}, 0)`,
+        expectedCount: inventoryItems.expectedCount,
+      })
+      .from(inventoryItems)
+      .leftJoin(categories, eq(inventoryItems.categoryId, categories.id))
+      .leftJoin(locations, eq(inventoryItems.locationId, locations.id))
+      .leftJoin(
+        sessionCountLines,
+        and(
+          eq(sessionCountLines.inventoryItemId, inventoryItems.id),
+          eq(sessionCountLines.sessionId, sessionId)
+        )
+      )
+      .where(itemWhere)
+      .orderBy(asc(inventoryItems.name));
+
+    res.json(
+      items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        unit: item.unit ?? null,
+        categoryId: item.categoryId ?? "",
+        categoryName: item.categoryName ?? "",
+        locationId: item.locationId ?? null,
+        locationName: item.locationName ?? null,
+        currentCount: Number(item.currentCount),
+        quantity: Number(item.currentCount),
+        count: Number(item.currentCount),
+        value: 0,
         expectedCount:
           item.expectedCount != null ? Number(item.expectedCount) : null,
       }))

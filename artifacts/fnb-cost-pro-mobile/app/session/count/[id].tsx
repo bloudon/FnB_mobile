@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useSessionInventory, InventoryItem, InventorySection } from "@/hooks/useSessionInventory";
 import { useUpdateItemCount } from "@/hooks/useUpdateItemCount";
+import { useScan } from "@/context/ScanContext";
 
 interface ItemRowProps {
   item: InventoryItem;
@@ -29,10 +30,11 @@ interface ItemRowProps {
   onIncrement: () => void;
   onDecrement: () => void;
   onChangeCount: (value: number) => void;
+  onTap: () => void;
   colors: ReturnType<typeof useColors>;
 }
 
-function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, colors }: ItemRowProps) {
+function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, onTap, colors }: ItemRowProps) {
   const [inputVal, setInputVal] = useState(String(count));
   const inputRef = useRef<TextInput>(null);
 
@@ -62,12 +64,15 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, colors 
   const isCounted = count > 0;
 
   return (
-    <View
-      style={[
+    <Pressable
+      style={({ pressed }) => [
         styles.itemRow,
         { borderBottomColor: colors.border },
         isCounted && { backgroundColor: "#F0FDF4" },
+        pressed && { opacity: 0.82 },
       ]}
+      onPress={onTap}
+      testID={`item-row-${item.id}`}
     >
       <View style={styles.itemInfo}>
         <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
@@ -88,7 +93,7 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, colors 
             count === 0 && { opacity: 0.35 },
             pressed && { opacity: 0.55 },
           ]}
-          onPress={onDecrement}
+          onPress={(e) => { e.stopPropagation?.(); onDecrement(); }}
           hitSlop={8}
           disabled={count === 0}
         >
@@ -124,24 +129,45 @@ function ItemRow({ item, count, onIncrement, onDecrement, onChangeCount, colors 
             { backgroundColor: "#1B4332", borderColor: "#1B4332" },
             pressed && { opacity: 0.75 },
           ]}
-          onPress={onIncrement}
+          onPress={(e) => { e.stopPropagation?.(); onIncrement(); }}
           hitSlop={8}
           testID={`increment-btn-${item.id}`}
         >
           <Feather name="plus" size={16} color="#fff" />
         </Pressable>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
 export default function CountScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { id, sessionName } = useLocalSearchParams<{ id: string; sessionName?: string }>();
+  const { setSelectedItemId, setSelectedItemName } = useScan();
+  const {
+    id,
+    sessionName,
+    groupType,
+    groupName,
+    categoryId,
+    locationId,
+  } = useLocalSearchParams<{
+    id: string;
+    sessionName?: string;
+    groupType?: string;
+    groupName?: string;
+    categoryId?: string;
+    locationId?: string;
+  }>();
   const topPad = Platform.OS === "web" ? 0 : insets.top;
 
-  const { sections, allItems, isLoading, error, refetch } = useSessionInventory(id ?? "");
+  const filter = useMemo(() => {
+    if (categoryId) return { categoryId };
+    if (locationId) return { locationId };
+    return undefined;
+  }, [categoryId, locationId]);
+
+  const { sections, allItems, isLoading, error, refetch } = useSessionInventory(id ?? "", filter);
   const { saveCount, flushAll, hasSaveError, clearSaveError } = useUpdateItemCount(id ?? "");
 
   const [localCounts, setLocalCounts] = useState<Record<string, number>>({});
@@ -202,6 +228,36 @@ export default function CountScreen() {
     [saveCount]
   );
 
+  const handleItemTap = useCallback(
+    (item: InventoryItem) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      router.push({
+        pathname: "/session/item",
+        params: {
+          sessionId: id ?? "",
+          itemId: item.id,
+          itemName: item.name,
+          unit: item.unit ?? "",
+          categoryName: item.categoryName ?? "",
+          locationName: item.locationName ?? "",
+          expectedCount: item.expectedCount != null ? String(item.expectedCount) : "",
+          currentCount: String(localCounts[item.id] ?? item.currentCount),
+          sessionName: sessionName ?? "",
+          groupType: groupType ?? "",
+          groupName: groupName ?? "",
+        },
+      });
+    },
+    [id, sessionName, groupType, groupName, localCounts]
+  );
+
+  const handleScanSegment = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSelectedItemId(null);
+    setSelectedItemName(null);
+    router.push("/camera");
+  }, [setSelectedItemId, setSelectedItemName]);
+
   const { countedItems, totalItems } = useMemo(() => {
     const total = allItems.length;
     const counted = allItems.filter(
@@ -221,6 +277,8 @@ export default function CountScreen() {
       router.replace("/");
     }
   }, [flushAll]);
+
+  const hasSegment = !!(groupName);
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: InventorySection }) => {
@@ -278,13 +336,62 @@ export default function CountScreen() {
         onIncrement={() => handleIncrement(item.id)}
         onDecrement={() => handleDecrement(item.id)}
         onChangeCount={(v) => handleChangeCount(item.id, v)}
+        onTap={() => handleItemTap(item)}
         colors={colors}
       />
     ),
-    [localCounts, handleIncrement, handleDecrement, handleChangeCount, colors]
+    [localCounts, handleIncrement, handleDecrement, handleChangeCount, handleItemTap, colors]
   );
 
   const keyExtractor = useCallback((item: InventoryItem) => item.id, []);
+
+  const SegmentDetailCard = useMemo(() => {
+    if (!hasSegment || isLoading || error) return null;
+    const groupIcon = groupType === "location" ? "map-pin" : "tag";
+    const isComplete = totalItems > 0 && countedItems === totalItems;
+
+    return (
+      <View style={[styles.segmentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.segmentCardTop}>
+          <View style={[styles.segmentIcon, { backgroundColor: groupType === "location" ? "#DBEAFE" : "#EDE9FE" }]}>
+            <Feather name={groupIcon} size={18} color={groupType === "location" ? "#1D4ED8" : "#7C3AED"} />
+          </View>
+          <View style={styles.segmentInfo}>
+            <Text style={[styles.segmentName, { color: colors.foreground }]} numberOfLines={1}>
+              {groupName}
+            </Text>
+            <Text style={[styles.segmentProgress, { color: isComplete ? "#059669" : colors.mutedForeground }]}>
+              {countedItems} of {totalItems} items counted
+            </Text>
+          </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.segmentScanBtn,
+              { opacity: pressed ? 0.75 : 1 },
+            ]}
+            onPress={handleScanSegment}
+            testID="scan-segment-btn"
+          >
+            <Feather name="camera" size={16} color="#D97706" />
+            <Text style={styles.segmentScanText}>Scan</Text>
+          </Pressable>
+        </View>
+        {totalItems > 0 && (
+          <View style={styles.segmentProgressTrack}>
+            <View
+              style={[
+                styles.segmentProgressFill,
+                {
+                  width: `${progressPct}%` as `${number}%`,
+                  backgroundColor: isComplete ? "#22C55E" : "#D97706",
+                },
+              ]}
+            />
+          </View>
+        )}
+      </View>
+    );
+  }, [hasSegment, isLoading, error, groupType, groupName, countedItems, totalItems, progressPct, colors, handleScanSegment]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -293,9 +400,14 @@ export default function CountScreen() {
           <Pressable style={styles.backBtn} onPress={handleBack} hitSlop={8}>
             <Feather name="arrow-left" size={20} color="#fff" />
           </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {sessionName ? sessionName : "Count Items"}
-          </Text>
+          <View style={styles.headerCenter}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {hasSegment ? groupName : (sessionName ? sessionName : "Count Items")}
+            </Text>
+            {hasSegment && sessionName ? (
+              <Text style={styles.headerSub} numberOfLines={1}>{sessionName}</Text>
+            ) : null}
+          </View>
           <View style={{ width: 40 }} />
         </View>
 
@@ -311,7 +423,7 @@ export default function CountScreen() {
               <View
                 style={[
                   styles.progressFill,
-                  { width: `${progressPct}%` },
+                  { width: `${progressPct}%` as `${number}%` },
                 ]}
               />
             </View>
@@ -355,7 +467,9 @@ export default function CountScreen() {
             No inventory items
           </Text>
           <Text style={[styles.emptyBody, { color: colors.mutedForeground }]}>
-            No inventory items have been set up for this session yet. Ask your manager to configure the inventory list.
+            {hasSegment
+              ? `No items found in "${groupName}". Try a different segment.`
+              : "No inventory items have been set up for this session yet."}
           </Text>
           <Pressable style={styles.goBackBtn} onPress={handleBack} testID="go-back-btn">
             <Text style={styles.goBackBtnText}>Go Back</Text>
@@ -367,6 +481,7 @@ export default function CountScreen() {
           keyExtractor={keyExtractor}
           renderItem={renderItem}
           renderSectionHeader={renderSectionHeader}
+          ListHeaderComponent={SegmentDetailCard}
           stickySectionHeadersEnabled
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
@@ -402,12 +517,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitle: {
+  headerCenter: {
     flex: 1,
+    alignItems: "center",
+    gap: 2,
+  },
+  headerTitle: {
     fontSize: 16,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
     color: "#fff",
+    textAlign: "center",
+  },
+  headerSub: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: "rgba(255,255,255,0.55)",
     textAlign: "center",
   },
 
@@ -438,6 +563,65 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: "#22C55E",
+  },
+
+  segmentCard: {
+    margin: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 12,
+  },
+  segmentCardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  segmentIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  segmentName: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  segmentProgress: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  segmentScanBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: "#D97706",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  segmentScanText: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#D97706",
+  },
+  segmentProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#E5E7EB",
+    overflow: "hidden",
+  },
+  segmentProgressFill: {
+    height: 6,
+    borderRadius: 3,
   },
 
   centeredContainer: {

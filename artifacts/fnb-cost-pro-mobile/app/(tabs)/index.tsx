@@ -21,6 +21,7 @@ import { useScan } from "@/context/ScanContext";
 import { useActiveSessions, type ActiveSession } from "@/hooks/useActiveSessions";
 import { useDashboard, type DashboardScan } from "@/hooks/useDashboard";
 import { useLocations } from "@/hooks/useLocations";
+import { useSessionDetail } from "@/hooks/useSessionDetail";
 import { useColors } from "@/hooks/useColors";
 
 const logo = require("../../assets/images/fnb-logo.png");
@@ -117,6 +118,21 @@ export default function HomeScreen() {
   const multiStore = locations.length > 1;
   const selectedLocation = locations.find((l) => l.id === selectedLocationId) ?? null;
 
+  const { data: sessionDetail, isLoading: detailLoading, refetch: refetchDetail } = useSessionDetail(selectedSessionId ?? "");
+
+  const [selectedGroupType, setSelectedGroupType] = useState<"category" | "location" | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedGroupName, setSelectedGroupName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedGroupType(null);
+    setSelectedGroupId(null);
+    setSelectedGroupName(null);
+    if (selectedSessionId) {
+      refetchDetail();
+    }
+  }, [selectedSessionId]);
+
   useEffect(() => {
     if (locsLoading || locations.length === 0) return;
     if (!selectedLocationId || !validLocationIds.has(selectedLocationId)) {
@@ -126,23 +142,17 @@ export default function HomeScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetchDash(), refetchSessions()]);
+    await Promise.all([
+      refetchDash(),
+      refetchSessions(),
+      selectedSessionId ? refetchDetail() : Promise.resolve(),
+    ]);
     setRefreshing(false);
   };
 
   const handleScan = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const alreadySelected =
-      selectedSessionId !== null &&
-      sessions.some((s) => s.id === selectedSessionId);
-    if (alreadySelected) {
-      router.push("/camera");
-    } else if (sessions.length > 0) {
-      setShowPicker(true);
-    } else {
-      setSelectedSessionId(null);
-      router.push("/camera");
-    }
+    router.push("/camera");
   };
 
   const handlePickSession = (session: ActiveSession | null) => {
@@ -165,9 +175,31 @@ export default function HomeScreen() {
     router.push("/settings");
   };
 
+  const handleFilterPill = (groupType: "category" | "location", groupId: string, groupName: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSelectedGroupType(groupType);
+    setSelectedGroupId(groupId);
+    setSelectedGroupName(groupName);
+    const selSession = sessions.find((s) => s.id === selectedSessionId);
+    router.push({
+      pathname: "/session/count/[id]",
+      params: {
+        id: selectedSessionId ?? "",
+        sessionName: selSession?.name ?? "",
+        groupType,
+        [groupType === "category" ? "categoryId" : "locationId"]: groupId,
+        groupName,
+      },
+    });
+  };
+
   const businessName = dashboard?.businessName;
   const locationName = selectedLocation?.name ?? dashboard?.locationName;
   const recentScans: DashboardScan[] = dashboard?.recentScans ?? [];
+
+  const hasCategoryPills = (sessionDetail?.categories ?? []).length > 0;
+  const hasLocationPills = (sessionDetail?.locations ?? []).length > 0;
+  const hasAnyPills = hasCategoryPills || hasLocationPills;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -331,6 +363,142 @@ export default function HomeScreen() {
           );
         })() : null}
 
+        {selectedSessionId && (
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.filterCardHeader}>
+              <Feather name="layers" size={15} color={colors.primary} />
+              <Text style={[styles.filterCardTitle, { color: colors.foreground }]}>
+                Count by segment
+              </Text>
+              {detailLoading && (
+                <ActivityIndicator size="small" color={colors.mutedForeground} style={{ marginLeft: "auto" }} />
+              )}
+            </View>
+
+            {detailLoading ? (
+              <View style={styles.pillSkeletonRow}>
+                <SkeletonLine width={80} height={32} style={{ borderRadius: 20 }} />
+                <SkeletonLine width={100} height={32} style={{ borderRadius: 20 }} />
+                <SkeletonLine width={70} height={32} style={{ borderRadius: 20 }} />
+              </View>
+            ) : !hasAnyPills ? (
+              <View style={styles.filterEmptyWrap}>
+                <Text style={[styles.filterEmptyText, { color: colors.mutedForeground }]}>
+                  No categories or locations configured for this session.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.pillGroupsWrap}>
+                {hasCategoryPills && (
+                  <View style={styles.pillGroupSection}>
+                    <Text style={[styles.pillGroupLabel, { color: colors.mutedForeground }]}>
+                      BY CATEGORY
+                    </Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.pillRow}
+                    >
+                      {sessionDetail!.categories.map((cat) => {
+                        const active = selectedGroupType === "category" && selectedGroupId === cat.id;
+                        return (
+                          <Pressable
+                            key={cat.id}
+                            style={({ pressed }) => [
+                              styles.pill,
+                              active
+                                ? styles.pillActive
+                                : { backgroundColor: colors.secondary, borderColor: colors.border },
+                              pressed && { opacity: 0.7 },
+                            ]}
+                            onPress={() => handleFilterPill("category", cat.id, cat.name)}
+                            testID={`pill-cat-${cat.id}`}
+                          >
+                            <Feather
+                              name="tag"
+                              size={12}
+                              color={active ? "#fff" : colors.mutedForeground}
+                            />
+                            <Text
+                              style={[
+                                styles.pillText,
+                                { color: active ? "#fff" : colors.foreground },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {cat.name}
+                            </Text>
+                            {cat.itemCount > 0 && (
+                              <View style={[styles.pillCount, { backgroundColor: active ? "rgba(255,255,255,0.25)" : colors.card }]}>
+                                <Text style={[styles.pillCountText, { color: active ? "#fff" : colors.mutedForeground }]}>
+                                  {cat.countedItems}/{cat.itemCount}
+                                </Text>
+                              </View>
+                            )}
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {hasLocationPills && (
+                  <View style={styles.pillGroupSection}>
+                    <Text style={[styles.pillGroupLabel, { color: colors.mutedForeground }]}>
+                      BY LOCATION
+                    </Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.pillRow}
+                    >
+                      {sessionDetail!.locations.map((loc) => {
+                        const active = selectedGroupType === "location" && selectedGroupId === loc.id;
+                        return (
+                          <Pressable
+                            key={loc.id}
+                            style={({ pressed }) => [
+                              styles.pill,
+                              active
+                                ? styles.pillActive
+                                : { backgroundColor: colors.secondary, borderColor: colors.border },
+                              pressed && { opacity: 0.7 },
+                            ]}
+                            onPress={() => handleFilterPill("location", loc.id, loc.name)}
+                            testID={`pill-loc-${loc.id}`}
+                          >
+                            <Feather
+                              name="map-pin"
+                              size={12}
+                              color={active ? "#fff" : colors.mutedForeground}
+                            />
+                            <Text
+                              style={[
+                                styles.pillText,
+                                { color: active ? "#fff" : colors.foreground },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {loc.name}
+                            </Text>
+                            {loc.itemCount > 0 && (
+                              <View style={[styles.pillCount, { backgroundColor: active ? "rgba(255,255,255,0.25)" : colors.card }]}>
+                                <Text style={[styles.pillCountText, { color: active ? "#fff" : colors.mutedForeground }]}>
+                                  {loc.countedItems}/{loc.itemCount}
+                                </Text>
+                              </View>
+                            )}
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
         <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
@@ -351,7 +519,7 @@ export default function HomeScreen() {
             <View style={styles.emptyState}>
               <Feather name="inbox" size={28} color={colors.mutedForeground} />
               <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                No scans yet. Tap Scan Inventory to get started.
+                No scans yet. Pick a segment above to start counting.
               </Text>
             </View>
           ) : (
@@ -385,27 +553,44 @@ export default function HomeScreen() {
           )}
         </View>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.scanBtn,
-            {
-              backgroundColor: selectedSessionId ? "#D97706" : colors.primary,
-              opacity: pressed || sessLoading ? 0.75 : 1,
-            },
-          ]}
-          onPress={handleScan}
-          disabled={sessLoading}
-          testID="scan-inventory-button"
-        >
-          {sessLoading ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
+        {selectedGroupId ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.scanBtn,
+              { backgroundColor: "#D97706", opacity: pressed ? 0.75 : 1 },
+            ]}
+            onPress={handleScan}
+            testID="scan-inventory-button"
+          >
             <Feather name="camera" size={22} color="#fff" />
-          )}
-          <Text style={styles.scanBtnText}>
-            {selectedSessionId ? "Scan into Session" : "Scan Inventory"}
-          </Text>
-        </Pressable>
+            <Text style={styles.scanBtnText}>
+              Scan {selectedGroupName ?? "Segment"}
+            </Text>
+          </Pressable>
+        ) : !selectedSessionId ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.scanBtn,
+              {
+                backgroundColor: colors.primary,
+                opacity: pressed || sessLoading ? 0.75 : 1,
+              },
+            ]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push("/camera");
+            }}
+            disabled={sessLoading}
+            testID="scan-inventory-button"
+          >
+            {sessLoading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Feather name="camera" size={22} color="#fff" />
+            )}
+            <Text style={styles.scanBtnText}>Scan Inventory</Text>
+          </Pressable>
+        ) : null}
 
       </ScrollView>
 
@@ -646,13 +831,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sessionDropdownSelected: {
-    backgroundColor: "#FEF9EC",
+    backgroundColor: "#FEF9EE",
   },
   sessionDropdownMain: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
   sessionDropdownText: {
     flex: 1,
@@ -663,45 +848,127 @@ const styles = StyleSheet.create({
   sessionDropdownActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 12,
   },
   sessionDropdownMeta: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
-    paddingHorizontal: 2,
+    paddingHorizontal: 4,
+  },
+
+  filterCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  filterCardTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  pillSkeletonRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  filterEmptyWrap: {
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  filterEmptyText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 20,
+  },
+  pillGroupsWrap: {
+    gap: 12,
+    paddingBottom: 14,
+  },
+  pillGroupSection: {
+    gap: 6,
+  },
+  pillGroupLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.8,
+    paddingHorizontal: 16,
+  },
+  pillRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  pillActive: {
+    backgroundColor: "#1B4332",
+    borderColor: "#1B4332",
+  },
+  pillText: {
+    fontSize: 13,
+    fontWeight: "500",
+    fontFamily: "Inter_500Medium",
+    maxWidth: 120,
+  },
+  pillCount: {
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginLeft: 2,
+  },
+  pillCountText: {
+    fontSize: 10,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
   },
 
   scanRowSkeleton: {
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
   emptyState: {
     alignItems: "center",
-    paddingVertical: 28,
-    paddingHorizontal: 24,
     gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 20,
   },
   emptyText: {
     fontSize: 13,
-    textAlign: "center",
     fontFamily: "Inter_400Regular",
-    lineHeight: 19,
+    textAlign: "center",
+    lineHeight: 20,
   },
   scanRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
     gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
   scanIcon: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  scanRowContent: { flex: 1 },
+  scanRowContent: {
+    flex: 1,
+    gap: 3,
+  },
   scanRowTitle: {
     fontSize: 14,
     fontWeight: "500",
@@ -710,7 +977,6 @@ const styles = StyleSheet.create({
   scanRowMeta: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
-    marginTop: 2,
   },
   scanTime: {
     fontSize: 12,
@@ -722,12 +988,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    paddingVertical: 18,
     borderRadius: 14,
-    marginTop: 4,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
   },
   scanBtnText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
     color: "#fff",
@@ -735,55 +1001,55 @@ const styles = StyleSheet.create({
 
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "flex-end",
   },
   modalSheet: {
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingHorizontal: 20,
-    paddingBottom: 36,
-    paddingTop: 12,
-    gap: 4,
+    padding: 24,
+    paddingTop: 16,
+    gap: 8,
   },
   modalHandle: {
-    width: 36,
+    width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#D1D5DB",
+    backgroundColor: "#E5E7EB",
     alignSelf: "center",
-    marginBottom: 12,
+    marginBottom: 8,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
-    marginBottom: 4,
   },
   modalSubtitle: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     lineHeight: 19,
-    marginBottom: 16,
+    marginBottom: 8,
   },
-  modalList: { gap: 10 },
+  modalList: {
+    gap: 2,
+  },
   modalSessionRow: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
     gap: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
   },
   modalSessionIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
   modalSessionName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
   },
@@ -796,14 +1062,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    paddingVertical: 14,
-    borderRadius: 12,
+    gap: 8,
+    borderRadius: 10,
     borderWidth: 1,
-    marginTop: 6,
+    paddingVertical: 14,
+    marginTop: 8,
   },
   noSessionText: {
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_500Medium",
+    fontWeight: "500",
   },
 });

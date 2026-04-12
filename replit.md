@@ -31,27 +31,41 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 ### API Server (`artifacts/api-server`)
 Express 5 API server. Serves at `/api`. Uses Drizzle ORM + PostgreSQL.
 
+**Mobile API routes** (`src/routes/mobile.ts`):
+- `POST /api/mobile/login` — JWT auth
+- `GET /api/mobile/sessions/active` — list active sessions (optional `?locationId=`)
+- `GET /api/mobile/sessions/:sessionId` — session detail with categories and locations breakdown
+- `GET /api/mobile/sessions/:sessionId/inventory` — all inventory items with counts; supports `?categoryId=` / `?locationId=` filter
+- `GET /api/mobile/sessions/:sessionId/items` — same data as inventory but ordered by name; supports `?categoryId=` / `?locationId=` filter
+- `PATCH /api/mobile/sessions/:sessionId/inventory/:itemId` — save count for a single item
+- `POST /api/mobile/sweep-scan` — GPT-4o multi-frame image scan
+
 ### FNB Cost Pro Mobile (`artifacts/fnb-cost-pro-mobile`)
 Expo React Native mobile companion app for the FNB Cost Pro restaurant platform.
 
-**Purpose:** Extends FNB Cost Pro with mobile inventory scanning. Staff point their camera at shelves/invoices and the image is sent to the VPS for GPT-4o processing.
+**Purpose:** Progressive disclosure inventory counting flow — pick a session → pick a segment (category or location) → count item by item. AI camera scan available at both segment and item level as a shortcut.
 
 **Screens:**
-- **Home** (`app/(tabs)/index.tsx`) — branded landing with "Scan Inventory" CTA and settings nav
-- **Camera** (`app/camera.tsx`) — live camera with capture + gallery picker, uploads to `/verify-inventory`
-- **Results** (`app/results.tsx`) — displays parsed inventory response (items list + raw JSON)
-- **Settings** (`app/settings.tsx`) — backend URL override with AsyncStorage persistence
+- **Home** (`app/(tabs)/index.tsx`) — session dropdown, "Count by segment" filter pills (categories + locations loaded from session detail), recent scans, gated scan button (only visible when a filter pill is selected)
+- **Camera** (`app/camera.tsx`) — live camera capture, uploads to `/api/mobile/sweep-scan`
+- **Results** (`app/results.tsx`) — scan results; if `selectedItemId` is set in context, shows "Apply count" card to apply AI-recognized count directly to the item via PATCH
+- **Settings** (`app/settings.tsx`) — backend URL override, logout
+- **Count Screen** (`app/session/count/[id].tsx`) — filtered inventory list; shows segment detail card (progress + Scan Segment button) when `groupName` param is set; each item row taps to navigate to item detail
+- **Item Detail** (`app/session/item.tsx`) — large count +/- and tap-to-type input for a single item; camera icon in header triggers item-level scan (sets `selectedItemId` in context)
+- **Session Detail** (`app/session/[id].tsx`) — read-only overview with category/location breakdown
+- **Items Read-only** (`app/session/items.tsx`) — read-only item list (navigated from session detail)
 
-**Key files:**
-- `context/ScanContext.tsx` — shared state: backendUrl (persisted) + lastResult
-- `constants/colors.ts` — FNB Cost Pro brand tokens (forest green primary, amber accent)
-- `app/_layout.tsx` — root Stack layout with ScanProvider
+**Key context/hooks:**
+- `context/ScanContext.tsx` — shared state: `backendUrl`, `lastResult`, `selectedSessionId`, `selectedLocationId`, `selectedItemId`, `selectedItemName`
+- `hooks/useSessionInventory.ts` — fetches inventory with optional `filter?: {categoryId?, locationId?}` param
+- `hooks/useSessionDetail.ts` — fetches session detail with categories and locations
+- `hooks/useSessionItems.ts` — fetches items list with filter support
+- `hooks/useUpdateItemCount.ts` — debounced PATCH for saving counts with flush-on-background
+- `constants/colors.ts` — FNB Cost Pro brand tokens (forest green `#1B4332` primary, amber `#D97706` accent)
 
 **Backend integration:**
 - Default URL: `https://app.fnbcostpro.com`
-- Upload endpoint: `POST /verify-inventory` (multipart/form-data, field: `image`)
-- Response is displayed on the Results screen
-- URL can be overridden in Settings (saved to AsyncStorage)
+- SecureStore/AsyncStorage keys: `fnb_auth_token`, `fnb_auth_user`, `fnb_backend_url`, `fnb_selected_location_id`
 
 **Dependencies:**
 - `expo-camera` — live camera preview and capture

@@ -22,6 +22,10 @@ interface ScanContextValue {
   setSelectedSessionId: (id: string | null) => void;
   selectedLocationId: string | null;
   setSelectedLocationId: (id: string | null) => Promise<void>;
+  selectedItemId: string | null;
+  setSelectedItemId: (id: string | null) => void;
+  selectedItemName: string | null;
+  setSelectedItemName: (name: string | null) => void;
 }
 
 const ScanContext = createContext<ScanContextValue | null>(null);
@@ -31,6 +35,8 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [lastResult, setLastResult] = useState<ScanResult>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedLocationId, setSelectedLocationIdState] = useState<string | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [selectedItemName, setSelectedItemName] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadPersistedValues() {
@@ -91,6 +97,10 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         setSelectedSessionId,
         selectedLocationId,
         setSelectedLocationId,
+        selectedItemId,
+        setSelectedItemId,
+        selectedItemName,
+        setSelectedItemName,
       }}
     >
       {children}
