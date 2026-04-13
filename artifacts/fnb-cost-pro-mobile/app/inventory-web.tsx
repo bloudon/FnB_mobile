@@ -17,10 +17,8 @@ import { useScan } from "@/context/ScanContext";
 
 const INVENTORY_BASE_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
 
-function buildInjectedScript(token: string): string {
-  const safeToken = JSON.stringify(token);
-  return `(function(){
-  var tok=${safeToken};
+const INJECTED_SCRIPT = `(function(){
+  var tok=new URLSearchParams(window.location.search).get('mobileToken');
   if(!tok)return;
   var oF=window.fetch;
   window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
@@ -29,7 +27,6 @@ function buildInjectedScript(token: string): string {
   var oS=XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
 })();true;`;
-}
 
 export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
@@ -103,10 +100,8 @@ export default function InventoryWebScreen() {
   }, []);
 
   const handleWebViewRetry = useCallback(() => {
-    setPageError(false);
-    setPageLoading(true);
-    webViewRef.current?.reload();
-  }, []);
+    fetchWebToken();
+  }, [fetchWebToken]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -145,15 +140,13 @@ export default function InventoryWebScreen() {
     ? `${INVENTORY_BASE_URL}&mobileToken=${encodeURIComponent(webToken)}`
     : null;
 
-  const injectedScript = webToken ? buildInjectedScript(webToken) : "";
-
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
       {webViewUri && (
         <WebView
           ref={webViewRef}
           source={{ uri: webViewUri }}
-          injectedJavaScriptBeforeContentLoaded={injectedScript}
+          injectedJavaScriptBeforeContentLoaded={INJECTED_SCRIPT}
           onLoadStart={() => {
             setPageLoading(true);
             setPageError(false);
