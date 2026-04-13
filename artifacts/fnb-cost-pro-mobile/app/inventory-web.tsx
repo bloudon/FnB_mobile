@@ -1,29 +1,82 @@
-import { router } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
   Platform,
+  Pressable,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
 import WebView, { WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
+import { useScan } from "@/context/ScanContext";
 
-const INVENTORY_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
+const INVENTORY_BASE_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
+
+function buildInjectedScript(token: string): string {
+  const safeToken = JSON.stringify(token);
+  return `(function(){
+  var tok=${safeToken};
+  if(!tok)return;
+  var oF=window.fetch;
+  window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
+  var oO=XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open=function(){this._mt=tok;return oO.apply(this,arguments);};
+  var oS=XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
+})();true;`;
+}
 
 export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
-  const { token } = useAuth();
+  const { getToken } = useAuth();
+  const { backendUrl } = useScan();
   const webViewRef = useRef<WebView>(null);
-  const [loading, setLoading] = useState(true);
   const canGoBackRef = useRef(false);
 
-  const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
-    canGoBackRef.current = navState.canGoBack;
-  }, []);
+  const [webToken, setWebToken] = useState<string | null>(null);
+  const [tokenLoading, setTokenLoading] = useState(true);
+  const [tokenError, setTokenError] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState(false);
+
+  const fetchWebToken = useCallback(async () => {
+    setTokenLoading(true);
+    setTokenError(false);
+    setWebToken(null);
+    setPageError(false);
+    setPageLoading(true);
+    try {
+      const authToken = await getToken();
+      if (!authToken) {
+        setTokenError(true);
+        return;
+      }
+      const res = await fetch(`${backendUrl}/api/mobile/auth/web-token`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!res.ok) {
+        setTokenError(true);
+        return;
+      }
+      const data = (await res.json()) as { webToken: string };
+      setWebToken(data.webToken);
+    } catch {
+      setTokenError(true);
+    } finally {
+      setTokenLoading(false);
+    }
+  }, [backendUrl, getToken]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchWebToken();
+    }, [fetchWebToken])
+  );
 
   const handleBackPress = useCallback(() => {
     if (canGoBackRef.current && webViewRef.current) {
@@ -45,36 +98,110 @@ export default function InventoryWebScreen() {
     }, [handleBackPress])
   );
 
-  const handleLoadStart = useCallback(() => {
-    setLoading(true);
-    if (token && webViewRef.current) {
-      const safeToken = token.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/;/g, "%3B");
-      webViewRef.current.injectJavaScript(
-        `document.cookie = "session=${safeToken}; path=/;"; true;`
-      );
-    }
-  }, [token]);
+  const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
+    canGoBackRef.current = navState.canGoBack;
+  }, []);
+
+  const handleWebViewRetry = useCallback(() => {
+    setPageError(false);
+    setPageLoading(true);
+    webViewRef.current?.reload();
+  }, []);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
+  if (tokenLoading) {
+    return (
+      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
+        <ActivityIndicator size="large" color="#1B4332" />
+        <Text style={styles.loadingText}>Preparing secure session…</Text>
+      </View>
+    );
+  }
+
+  if (tokenError) {
+    return (
+      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
+        <View style={styles.errorCard}>
+          <Feather name="wifi-off" size={36} color="#DC2626" />
+          <Text style={styles.errorTitle}>Could not connect</Text>
+          <Text style={styles.errorDesc}>
+            Unable to start a secure session. Check your connection and try again.
+          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
+            onPress={fetchWebToken}
+            testID="token-retry-btn"
+          >
+            <Feather name="refresh-cw" size={16} color="#fff" />
+            <Text style={styles.retryBtnText}>Retry</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  const webViewUri = webToken
+    ? `${INVENTORY_BASE_URL}&mobileToken=${encodeURIComponent(webToken)}`
+    : null;
+
+  const injectedScript = webToken ? buildInjectedScript(webToken) : "";
+
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
-      <WebView
-        ref={webViewRef}
-        source={{ uri: INVENTORY_URL }}
-        onLoadStart={handleLoadStart}
-        onLoadEnd={() => setLoading(false)}
-        onNavigationStateChange={handleNavigationStateChange}
-        style={styles.webview}
-        javaScriptEnabled
-        domStorageEnabled
-        sharedCookiesEnabled
-        thirdPartyCookiesEnabled
-        allowsBackForwardNavigationGestures
-      />
-      {loading && (
+      {webViewUri && (
+        <WebView
+          ref={webViewRef}
+          source={{ uri: webViewUri }}
+          injectedJavaScriptBeforeContentLoaded={injectedScript}
+          onLoadStart={() => {
+            setPageLoading(true);
+            setPageError(false);
+          }}
+          onLoadEnd={() => setPageLoading(false)}
+          onError={() => {
+            setPageLoading(false);
+            setPageError(true);
+          }}
+          onHttpError={(e) => {
+            if (e.nativeEvent.statusCode >= 400) {
+              setPageLoading(false);
+              setPageError(true);
+            }
+          }}
+          onNavigationStateChange={handleNavigationStateChange}
+          style={styles.webview}
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          allowsBackForwardNavigationGestures
+        />
+      )}
+
+      {pageLoading && !pageError && (
         <View style={styles.loadingOverlay} pointerEvents="none">
           <ActivityIndicator size="large" color="#1B4332" />
+        </View>
+      )}
+
+      {pageError && (
+        <View style={styles.errorOverlay}>
+          <View style={styles.errorCard}>
+            <Feather name="alert-circle" size={36} color="#DC2626" />
+            <Text style={styles.errorTitle}>Page failed to load</Text>
+            <Text style={styles.errorDesc}>
+              The inventory page could not be loaded. Tap to try again.
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
+              onPress={handleWebViewRetry}
+              testID="webview-retry-btn"
+            >
+              <Feather name="refresh-cw" size={16} color="#fff" />
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
+          </View>
         </View>
       )}
     </View>
@@ -86,6 +213,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
   },
+  centered: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+    backgroundColor: "#fff",
+  },
   webview: {
     flex: 1,
   },
@@ -94,5 +228,54 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
+  },
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    color: "#6B7280",
+    textAlign: "center",
+  },
+  errorCard: {
+    alignItems: "center",
+    gap: 12,
+    maxWidth: 320,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#111827",
+    textAlign: "center",
+  },
+  errorDesc: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: "#6B7280",
+    textAlign: "center",
+    lineHeight: 21,
+  },
+  retryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#1B4332",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  retryBtnText: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
   },
 });

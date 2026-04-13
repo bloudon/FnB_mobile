@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import jwt from "jsonwebtoken";
 import { db } from "@workspace/db";
 import {
   sessions,
@@ -11,7 +12,19 @@ import { eq, and, sql, isNull, desc, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { z } from "zod";
 
+const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret-change-in-prod";
+
 const router: IRouter = Router();
+
+router.get("/auth/web-token", requireAuth, (req, res) => {
+  const { userId, companyId, email } = req.user!;
+  const webToken = jwt.sign(
+    { userId, companyId, email, type: "web-session" },
+    JWT_SECRET,
+    { expiresIn: 300 }
+  );
+  res.json({ webToken, expiresIn: 300 });
+});
 
 const CreateSessionSchema = z.object({
   name: z.string().min(1, "name is required"),
