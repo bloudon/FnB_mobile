@@ -116,7 +116,12 @@ export function useSessionInventory(
       });
       if (res.ok) {
         const json = (await res.json()) as unknown;
-        const items = unwrapItems(json).map(normalizeItem);
+        const rawItems = unwrapItems(json);
+        if (rawItems.length > 0) {
+          console.log("[useSessionInventory] raw first item keys:", Object.keys(rawItems[0]));
+          console.log("[useSessionInventory] raw first item:", JSON.stringify(rawItems[0]));
+        }
+        const items = rawItems.map(normalizeItem);
         setAllItems(items);
         setSections(groupByCategory(items));
       } else {
