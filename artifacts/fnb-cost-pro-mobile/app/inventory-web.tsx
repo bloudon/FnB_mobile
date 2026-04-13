@@ -38,6 +38,7 @@ export default function InventoryWebScreen() {
   const [tokenError, setTokenError] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState(false);
+  const initialLoadDone = useRef(false);
 
   const loadToken = useCallback(async () => {
     setTokenLoading(true);
@@ -45,6 +46,7 @@ export default function InventoryWebScreen() {
     setMobileToken(null);
     setPageError(false);
     setPageLoading(true);
+    initialLoadDone.current = false;
     try {
       const tok = await getToken();
       if (!tok) {
@@ -134,16 +136,27 @@ export default function InventoryWebScreen() {
           source={{ uri: webViewUri }}
           injectedJavaScriptBeforeContentLoaded={INJECTED_SCRIPT}
           onLoadStart={() => {
-            setPageLoading(true);
-            setPageError(false);
+            if (!initialLoadDone.current) {
+              setPageLoading(true);
+              setPageError(false);
+            }
           }}
-          onLoadEnd={() => setPageLoading(false)}
+          onLoadEnd={() => {
+            if (!initialLoadDone.current) {
+              initialLoadDone.current = true;
+              setPageLoading(false);
+            }
+          }}
           onError={() => {
-            setPageLoading(false);
-            setPageError(true);
+            if (!initialLoadDone.current) {
+              initialLoadDone.current = true;
+              setPageLoading(false);
+              setPageError(true);
+            }
           }}
           onHttpError={(e) => {
-            if (e.nativeEvent.statusCode >= 400) {
+            if (!initialLoadDone.current && e.nativeEvent.statusCode >= 400) {
+              initialLoadDone.current = true;
               setPageLoading(false);
               setPageError(true);
             }
