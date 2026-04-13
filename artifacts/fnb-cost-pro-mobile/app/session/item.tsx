@@ -50,7 +50,7 @@ export default function ItemDetailScreen() {
   const { saveCount, flushAll } = useUpdateItemCount(sessionId ?? "");
   const inputRef = useRef<TextInput>(null);
 
-  const initCountNum = currentCountParam ? parseInt(currentCountParam, 10) || 0 : 0;
+  const initCountNum = currentCountParam ? parseFloat(currentCountParam) || 0 : 0;
   const expectedCountNum = expectedCountParam && expectedCountParam !== ""
     ? parseFloat(expectedCountParam) || null
     : null;
@@ -78,7 +78,7 @@ export default function ItemDetailScreen() {
   };
 
   const handleInputBlur = () => {
-    const parsed = parseInt(inputVal, 10);
+    const parsed = parseFloat(inputVal);
     if (!isNaN(parsed) && parsed >= 0) {
       if (parsed !== localCount) {
         setLocalCount(parsed);
@@ -221,11 +221,11 @@ export default function ItemDetailScreen() {
               onChangeText={setInputVal}
               onBlur={handleInputBlur}
               onSubmitEditing={handleInputSubmit}
-              keyboardType="numeric"
+              keyboardType="decimal-pad"
               returnKeyType="done"
               selectTextOnFocus
               textAlign="center"
-              maxLength={6}
+              maxLength={8}
               testID="count-input"
             />
 

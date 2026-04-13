@@ -42,7 +42,7 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
   }, [count]);
 
   const handleInputBlur = () => {
-    const parsed = parseInt(inputVal, 10);
+    const parsed = parseFloat(inputVal);
     if (!isNaN(parsed) && parsed >= 0) {
       onChangeCount(parsed);
     } else {
@@ -51,7 +51,7 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
   };
 
   const handleInputSubmit = () => {
-    const parsed = parseInt(inputVal, 10);
+    const parsed = parseFloat(inputVal);
     if (!isNaN(parsed) && parsed >= 0) {
       onChangeCount(parsed);
     } else {
@@ -102,11 +102,11 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
         onChangeText={setInputVal}
         onBlur={handleInputBlur}
         onSubmitEditing={handleInputSubmit}
-        keyboardType="numeric"
+        keyboardType="decimal-pad"
         returnKeyType="done"
         selectTextOnFocus
         textAlign="center"
-        maxLength={6}
+        maxLength={8}
         testID={`count-input-${item.id}`}
       />
     </View>

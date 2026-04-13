@@ -130,7 +130,7 @@ function extractScanItems(data: unknown): ScanItem[] {
               ? parseFloat(rawQty)
               : NaN;
           if (name && !isNaN(qty) && qty >= 0) {
-            return [{ name, qty: Math.round(qty) }];
+            return [{ name, qty }];
           }
         }
         return [];
@@ -413,7 +413,7 @@ export default function ResultsScreen() {
 
   const handleApplyToItem = async () => {
     if (!selectedItemId || !selectedSessionId) return;
-    const count = parseInt(applyCountStr, 10);
+    const count = parseFloat(applyCountStr);
     if (isNaN(count) || count < 0) return;
     await doApply(selectedItemId, selectedSessionId, count);
   };
@@ -547,10 +547,10 @@ export default function ResultsScreen() {
                 style={[styles.applyInput, { borderColor: "#D97706" }]}
                 value={applyCountStr}
                 onChangeText={setApplyCountStr}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 returnKeyType="done"
                 selectTextOnFocus
-                maxLength={6}
+                maxLength={8}
                 testID="apply-count-input"
               />
             </View>
