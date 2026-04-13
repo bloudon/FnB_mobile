@@ -269,16 +269,17 @@ export default function ResultsScreen() {
       );
       if (result.applied.length > 0) {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setTimeout(() => {
-          router.back();
-          setTimeout(() => router.back(), 320);
-        }, 1500);
       }
     } catch {
       result.error = "Network error while applying counts.";
     } finally {
       setSegmentApplying(false);
       setSegmentResult(result);
+      const delay = result.applied.length > 0 ? 1500 : 2500;
+      setTimeout(() => {
+        router.back();
+        setTimeout(() => router.back(), 320);
+      }, delay);
     }
   }, [backendUrl, getToken, selectedSessionId, scanCategoryId, scanLocationId, lastResult]);
 
@@ -443,13 +444,16 @@ export default function ResultsScreen() {
           </View>
         )}
 
-        {segmentResult && segmentResult.applied.length > 0 && (
+        {segmentResult && (segmentResult.applied.length > 0 || segmentResult.unmatched.length > 0) && !segmentResult.error && (
           <View style={[styles.appliedBanner, { flexDirection: "column", alignItems: "flex-start", gap: 6 }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Feather name="check-circle" size={18} color="#059669" />
               <Text style={styles.appliedText}>
-                {segmentResult.applied.length}{" "}
-                {segmentResult.applied.length === 1 ? "count" : "counts"} applied. Returning…
+                {segmentResult.applied.length} applied
+                {segmentResult.unmatched.length > 0
+                  ? ` · ${segmentResult.unmatched.length} not matched`
+                  : ""}
+                . Returning…
               </Text>
             </View>
             {segmentResult.applied.map((a, i) => (
