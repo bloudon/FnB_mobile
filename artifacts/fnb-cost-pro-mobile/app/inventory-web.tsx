@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WebView, { WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
+import { useScan } from "@/context/ScanContext";
 
 const INVENTORY_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
 
@@ -30,6 +31,16 @@ const INJECTED_SCRIPT = `(function(){
 export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
   const { getToken } = useAuth();
+  const {
+    backendUrl,
+    selectedSessionId,
+    setSelectedSessionId,
+    setSelectedItemId,
+    setSelectedItemName,
+    setScanCategoryId,
+    setScanLocationId,
+  } = useScan();
+
   const webViewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
 
@@ -38,6 +49,7 @@ export default function InventoryWebScreen() {
   const [tokenError, setTokenError] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const initialLoadDone = useRef(false);
 
   const loadToken = useCallback(async () => {
@@ -91,6 +103,44 @@ export default function InventoryWebScreen() {
     loadToken();
   }, [loadToken]);
 
+  const handleScan = useCallback(async () => {
+    if (scanning) return;
+    setScanning(true);
+    try {
+      let sessionId = selectedSessionId;
+      if (!sessionId) {
+        const token = await getToken();
+        if (!token) return;
+        const res = await fetch(`${backendUrl}/api/mobile/sessions/active`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          sessionId = data?.id ?? null;
+          if (sessionId) setSelectedSessionId(sessionId);
+        }
+      }
+      if (!sessionId) return;
+      setSelectedItemId(null);
+      setSelectedItemName(null);
+      setScanCategoryId(null);
+      setScanLocationId(null);
+      router.push("/camera");
+    } finally {
+      setScanning(false);
+    }
+  }, [
+    scanning,
+    selectedSessionId,
+    backendUrl,
+    getToken,
+    setSelectedSessionId,
+    setSelectedItemId,
+    setSelectedItemName,
+    setScanCategoryId,
+    setScanLocationId,
+  ]);
+
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   if (tokenLoading) {
@@ -130,6 +180,26 @@ export default function InventoryWebScreen() {
 
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              onPress={handleScan}
+              disabled={scanning}
+              hitSlop={8}
+              testID="inventory-scan-btn"
+              style={({ pressed }) => ({ opacity: pressed || scanning ? 0.65 : 1 })}
+            >
+              {scanning ? (
+                <ActivityIndicator size={18} color="#D97706" />
+              ) : (
+                <Feather name="camera" size={22} color="#D97706" />
+              )}
+            </Pressable>
+          ),
+        }}
+      />
+
       {webViewUri && (
         <WebView
           ref={webViewRef}
