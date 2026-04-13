@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
-import { router, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import * as Haptics from "expo-haptics";
+import { router, useFocusEffect, useNavigation } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
@@ -31,6 +32,7 @@ const INJECTED_SCRIPT = `(function(){
 export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
   const { getToken } = useAuth();
+  const navigation = useNavigation();
   const {
     backendUrl,
     selectedSessionId,
@@ -61,10 +63,7 @@ export default function InventoryWebScreen() {
     initialLoadDone.current = false;
     try {
       const tok = await getToken();
-      if (!tok) {
-        setTokenError(true);
-        return;
-      }
+      if (!tok) { setTokenError(true); return; }
       setMobileToken(tok);
     } catch {
       setTokenError(true);
@@ -74,9 +73,7 @@ export default function InventoryWebScreen() {
   }, [getToken]);
 
   useFocusEffect(
-    useCallback(() => {
-      loadToken();
-    }, [loadToken])
+    useCallback(() => { loadToken(); }, [loadToken])
   );
 
   const handleBackPress = useCallback(() => {
@@ -99,13 +96,15 @@ export default function InventoryWebScreen() {
     canGoBackRef.current = navState.canGoBack;
   }, []);
 
-  const handleWebViewRetry = useCallback(() => {
-    loadToken();
-  }, [loadToken]);
+  const handleWebViewRetry = useCallback(() => { loadToken(); }, [loadToken]);
+
+  const scanningRef = useRef(false);
 
   const handleScan = useCallback(async () => {
-    if (scanning) return;
+    if (scanningRef.current) return;
+    scanningRef.current = true;
     setScanning(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       let sessionId = selectedSessionId;
       if (!sessionId) {
@@ -127,10 +126,10 @@ export default function InventoryWebScreen() {
       setScanLocationId(null);
       router.push("/camera");
     } finally {
+      scanningRef.current = false;
       setScanning(false);
     }
   }, [
-    scanning,
     selectedSessionId,
     backendUrl,
     getToken,
@@ -140,6 +139,24 @@ export default function InventoryWebScreen() {
     setScanCategoryId,
     setScanLocationId,
   ]);
+
+  const handleScanRef = useRef(handleScan);
+  handleScanRef.current = handleScan;
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          onPress={() => handleScanRef.current()}
+          hitSlop={10}
+          testID="inventory-scan-btn-header"
+          style={styles.headerCameraBtn}
+        >
+          <Feather name="camera" size={22} color="#D97706" />
+        </Pressable>
+      ),
+    });
+  }, [navigation]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -180,42 +197,16 @@ export default function InventoryWebScreen() {
 
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Pressable
-              onPress={handleScan}
-              disabled={scanning}
-              hitSlop={8}
-              testID="inventory-scan-btn"
-              style={({ pressed }) => ({ opacity: pressed || scanning ? 0.65 : 1 })}
-            >
-              {scanning ? (
-                <ActivityIndicator size={18} color="#D97706" />
-              ) : (
-                <Feather name="camera" size={22} color="#D97706" />
-              )}
-            </Pressable>
-          ),
-        }}
-      />
-
       {webViewUri && (
         <WebView
           ref={webViewRef}
           source={{ uri: webViewUri }}
           injectedJavaScriptBeforeContentLoaded={INJECTED_SCRIPT}
           onLoadStart={() => {
-            if (!initialLoadDone.current) {
-              setPageLoading(true);
-              setPageError(false);
-            }
+            if (!initialLoadDone.current) { setPageLoading(true); setPageError(false); }
           }}
           onLoadEnd={() => {
-            if (!initialLoadDone.current) {
-              initialLoadDone.current = true;
-              setPageLoading(false);
-            }
+            if (!initialLoadDone.current) { initialLoadDone.current = true; setPageLoading(false); }
           }}
           onError={() => {
             if (!initialLoadDone.current) {
@@ -265,6 +256,25 @@ export default function InventoryWebScreen() {
             </Pressable>
           </View>
         </View>
+      )}
+
+      {!tokenLoading && !tokenError && (
+        <Pressable
+          style={({ pressed }) => [
+            styles.fab,
+            { bottom: bottomPad + 24 },
+            pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] },
+          ]}
+          onPress={handleScan}
+          disabled={scanning}
+          testID="inventory-scan-btn-fab"
+        >
+          {scanning ? (
+            <ActivityIndicator size={24} color="#fff" />
+          ) : (
+            <Feather name="camera" size={24} color="#fff" />
+          )}
+        </Pressable>
       )}
     </View>
   );
@@ -339,5 +349,23 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
     color: "#fff",
+  },
+  headerCameraBtn: {
+    padding: 4,
+  },
+  fab: {
+    position: "absolute",
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#D97706",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
   },
 });
