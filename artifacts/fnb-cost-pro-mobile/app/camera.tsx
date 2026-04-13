@@ -1,9 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { CameraType, CameraView, useCameraPermissions } from "expo-camera";
-import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import { fetch } from "expo/fetch";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -72,34 +70,41 @@ export default function CameraScreen() {
       }
 
       const url = `${backendUrl}/api/mobile/sweep-scan`;
-      const headers: Record<string, string> = {};
       const authToken = await getToken();
-      if (authToken) {
-        headers["Authorization"] = `Bearer ${authToken}`;
-      }
 
-      const response = await fetch(url, {
-        method: "POST",
-        headers,
-        body: formData,
-      });
+      const xhrResult = await new Promise<{ status: number; contentType: string; body: string }>(
+        (resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", url);
+          if (authToken) {
+            xhr.setRequestHeader("Authorization", `Bearer ${authToken}`);
+          }
+          xhr.onload = () =>
+            resolve({
+              status: xhr.status,
+              contentType: xhr.getResponseHeader("content-type") ?? "",
+              body: xhr.responseText,
+            });
+          xhr.onerror = () => reject(new Error("Network request failed"));
+          xhr.send(formData);
+        }
+      );
 
-      if (response.status === 401) {
+      if (xhrResult.status === 401) {
         await logout();
         return;
       }
 
       let data: unknown;
-      const contentType = response.headers.get("content-type") ?? "";
-      if (contentType.includes("application/json")) {
-        data = await response.json();
+      if (xhrResult.contentType.includes("application/json")) {
+        try { data = JSON.parse(xhrResult.body); } catch { data = xhrResult.body; }
       } else {
-        data = await response.text();
+        data = xhrResult.body;
       }
 
       setLastResult({
-        success: response.ok,
-        statusCode: response.status,
+        success: xhrResult.status >= 200 && xhrResult.status < 300,
+        statusCode: xhrResult.status,
         data,
       });
       navigateToResults = true;
