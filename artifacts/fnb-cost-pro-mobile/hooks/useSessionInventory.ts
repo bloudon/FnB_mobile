@@ -4,6 +4,7 @@ import { useScan } from "@/context/ScanContext";
 
 export interface InventoryItem {
   id: string;
+  inventoryItemId: string;
   name: string;
   unit: string | null;
   categoryId: string;
@@ -47,7 +48,8 @@ function numOrNull(v: unknown): number | null {
 
 function normalizeItem(raw: Record<string, unknown>): InventoryItem {
   return {
-    id: str(raw.inventoryItemId ?? raw.inventory_item_id ?? raw.id),
+    id: str(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id),
+    inventoryItemId: str(raw.inventoryItemId ?? raw.inventory_item_id ?? raw.id),
     name: str(raw.name),
     unit: strOrNull(raw.unit ?? raw.unitName ?? raw.unit_name),
     categoryId: str(raw.categoryId ?? raw.category_id ?? raw.categoryName ?? raw.category_name),

@@ -179,11 +179,11 @@ export default function CountScreen() {
   }, [allItems]);
 
   const handleChangeCount = useCallback(
-    (itemId: string, value: number) => {
+    (rowId: string, patchId: string, value: number) => {
       const clamped = Math.max(0, value);
       setLocalCounts((prev) => {
-        const next = { ...prev, [itemId]: clamped };
-        saveCount(itemId, clamped);
+        const next = { ...prev, [rowId]: clamped };
+        saveCount(patchId, clamped);
         return next;
       });
     },
@@ -197,7 +197,7 @@ export default function CountScreen() {
         pathname: "/session/item",
         params: {
           sessionId: id ?? "",
-          itemId: item.id,
+          itemId: item.inventoryItemId,
           itemName: item.name,
           unit: item.unit ?? "",
           categoryName: item.categoryName ?? "",
@@ -305,7 +305,7 @@ export default function CountScreen() {
       <ItemRow
         item={item}
         count={localCounts[item.id] ?? item.currentCount}
-        onChangeCount={(v) => handleChangeCount(item.id, v)}
+        onChangeCount={(v) => handleChangeCount(item.id, item.inventoryItemId, v)}
         onTap={() => handleItemTap(item)}
         colors={colors}
       />
