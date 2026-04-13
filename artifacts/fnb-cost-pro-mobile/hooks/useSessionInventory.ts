@@ -47,12 +47,12 @@ function numOrNull(v: unknown): number | null {
 
 function normalizeItem(raw: Record<string, unknown>): InventoryItem {
   return {
-    id: str(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id),
+    id: str(raw.inventoryItemId ?? raw.inventory_item_id ?? raw.id),
     name: str(raw.name),
     unit: strOrNull(raw.unit ?? raw.unitName ?? raw.unit_name),
-    categoryId: str(raw.categoryId ?? raw.category_id),
+    categoryId: str(raw.categoryId ?? raw.category_id ?? raw.categoryName ?? raw.category_name),
     categoryName: str(raw.categoryName ?? raw.category_name ?? raw.category),
-    locationId: strOrNull(raw.locationId ?? raw.location_id),
+    locationId: strOrNull(raw.locationId ?? raw.location_id ?? raw.locationName ?? raw.location_name),
     locationName: strOrNull(raw.locationName ?? raw.location_name ?? raw.location),
     currentCount: num(raw.currentCount ?? raw.current_count ?? raw.count ?? raw.quantity),
     expectedCount: numOrNull(raw.expectedCount ?? raw.expected_count ?? raw.expected),
@@ -116,12 +116,7 @@ export function useSessionInventory(
       });
       if (res.ok) {
         const json = (await res.json()) as unknown;
-        const rawItems = unwrapItems(json);
-        if (rawItems.length > 0) {
-          console.log("[useSessionInventory] raw first item keys:", Object.keys(rawItems[0]));
-          console.log("[useSessionInventory] raw first item:", JSON.stringify(rawItems[0]));
-        }
-        const items = rawItems.map(normalizeItem);
+        const items = unwrapItems(json).map(normalizeItem);
         setAllItems(items);
         setSections(groupByCategory(items));
       } else {
