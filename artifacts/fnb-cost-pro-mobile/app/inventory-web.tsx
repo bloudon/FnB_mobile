@@ -51,7 +51,6 @@ export default function InventoryWebScreen() {
   const [tokenError, setTokenError] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState(false);
-  const [scanning, setScanning] = useState(false);
   const initialLoadDone = useRef(false);
 
   const loadToken = useCallback(async () => {
@@ -100,35 +99,30 @@ export default function InventoryWebScreen() {
 
   const scanningRef = useRef(false);
 
-  const handleScan = useCallback(async () => {
+  const handleScan = useCallback(() => {
     if (scanningRef.current) return;
     scanningRef.current = true;
-    setScanning(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      let sessionId = selectedSessionId;
-      if (!sessionId) {
-        const token = await getToken();
+
+    if (!selectedSessionId) {
+      getToken().then((token) => {
         if (!token) return;
-        const res = await fetch(`${backendUrl}/api/mobile/sessions/active`, {
+        return fetch(`${backendUrl}/api/mobile/sessions/active`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (res.ok) {
-          const data = await res.json();
-          sessionId = data?.id ?? null;
-          if (sessionId) setSelectedSessionId(sessionId);
-        }
-      }
-      if (!sessionId) return;
-      setSelectedItemId(null);
-      setSelectedItemName(null);
-      setScanCategoryId(null);
-      setScanLocationId(null);
-      router.push("/camera");
-    } finally {
-      scanningRef.current = false;
-      setScanning(false);
+      }).then((res) => {
+        if (res && res.ok) return res.json();
+      }).then((data) => {
+        if (data?.id) setSelectedSessionId(data.id);
+      }).catch(() => {});
     }
+
+    setSelectedItemId(null);
+    setSelectedItemName(null);
+    setScanCategoryId(null);
+    setScanLocationId(null);
+    scanningRef.current = false;
+    router.push("/camera");
   }, [
     selectedSessionId,
     backendUrl,
@@ -152,7 +146,7 @@ export default function InventoryWebScreen() {
           testID="inventory-scan-btn-header"
           style={styles.headerCameraBtn}
         >
-          <Feather name="camera" size={22} color="#D97706" />
+          <Text style={styles.headerCameraText}>Scan</Text>
         </Pressable>
       ),
     });
@@ -266,14 +260,9 @@ export default function InventoryWebScreen() {
             pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] },
           ]}
           onPress={handleScan}
-          disabled={scanning}
           testID="inventory-scan-btn-fab"
         >
-          {scanning ? (
-            <ActivityIndicator size={24} color="#fff" />
-          ) : (
-            <Feather name="camera" size={24} color="#fff" />
-          )}
+          <Feather name="camera" size={24} color="#fff" />
         </Pressable>
       )}
     </View>
@@ -351,7 +340,13 @@ const styles = StyleSheet.create({
     color: "#fff",
   },
   headerCameraBtn: {
-    padding: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  headerCameraText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#D97706",
   },
   fab: {
     position: "absolute",
