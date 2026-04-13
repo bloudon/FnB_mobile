@@ -19,7 +19,7 @@ import { useScan } from "@/context/ScanContext";
 export default function ItemDetailScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { setSelectedItemId, setSelectedItemName, setScanCategoryId, setScanLocationId } = useScan();
+  const { setSelectedItemId, setSelectedItemName, setSelectedItemCurrentCount, setScanCategoryId, setScanLocationId } = useScan();
 
   const {
     sessionId,
@@ -108,6 +108,7 @@ export default function ItemDetailScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setSelectedItemId(itemId ?? null);
     setSelectedItemName(itemName ?? null);
+    setSelectedItemCurrentCount(localCount);
     setScanCategoryId(null);
     setScanLocationId(null);
     router.push("/camera");

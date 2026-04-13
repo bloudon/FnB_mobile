@@ -26,6 +26,8 @@ interface ScanContextValue {
   setSelectedItemId: (id: string | null) => void;
   selectedItemName: string | null;
   setSelectedItemName: (name: string | null) => void;
+  selectedItemCurrentCount: number | null;
+  setSelectedItemCurrentCount: (count: number | null) => void;
   scanCategoryId: string | null;
   setScanCategoryId: (id: string | null) => void;
   scanLocationId: string | null;
@@ -41,6 +43,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [selectedLocationId, setSelectedLocationIdState] = useState<string | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemName, setSelectedItemName] = useState<string | null>(null);
+  const [selectedItemCurrentCount, setSelectedItemCurrentCount] = useState<number | null>(null);
   const [scanCategoryId, setScanCategoryId] = useState<string | null>(null);
   const [scanLocationId, setScanLocationId] = useState<string | null>(null);
 
@@ -107,6 +110,8 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         setSelectedItemId,
         selectedItemName,
         setSelectedItemName,
+        selectedItemCurrentCount,
+        setSelectedItemCurrentCount,
         scanCategoryId,
         setScanCategoryId,
         scanLocationId,

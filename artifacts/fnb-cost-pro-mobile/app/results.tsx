@@ -30,9 +30,19 @@ type ScanItem = {
   qty: number;
 };
 
+type ApplyMode = "replace" | "add";
+
 type SegmentLine = {
   id: string;
   name: string;
+  currentCount: number;
+};
+
+type SegmentPendingMatch = {
+  lineId: string;
+  name: string;
+  scanQty: number;
+  currentCount: number;
 };
 
 type SegmentApplyResult = {
@@ -156,10 +166,17 @@ function extractLines(json: unknown): SegmentLine[] {
     }
   }
   return raws
-    .map((raw) => ({
-      id: String(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id ?? ""),
-      name: String(raw.name ?? "").trim(),
-    }))
+    .map((raw) => {
+      const rawQty = raw.quantity ?? raw.currentCount ?? raw.current_count ?? raw.count ?? 0;
+      const currentCount =
+        typeof rawQty === "number" ? rawQty :
+        typeof rawQty === "string" ? parseFloat(rawQty) || 0 : 0;
+      return {
+        id: String(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id ?? ""),
+        name: String(raw.name ?? "").trim(),
+        currentCount,
+      };
+    })
     .filter((l) => l.id && l.name);
 }
 
@@ -185,6 +202,7 @@ export default function ResultsScreen() {
     setSelectedItemId,
     selectedItemName,
     setSelectedItemName,
+    selectedItemCurrentCount,
     selectedSessionId,
     backendUrl,
     scanCategoryId,
@@ -195,12 +213,17 @@ export default function ResultsScreen() {
   const [applied, setApplied] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applyCountStr, setApplyCountStr] = useState("0");
-  const autoApplyAttempted = useRef(false);
+  const [applyMode, setApplyMode] = useState<ApplyMode>("replace");
   const appliedItemNameRef = useRef<string | null>(null);
 
+  const [segmentFetching, setSegmentFetching] = useState(false);
+  const [segmentFetchError, setSegmentFetchError] = useState<string | null>(null);
+  const [segmentPending, setSegmentPending] = useState<SegmentPendingMatch[] | null>(null);
+  const [segmentUnmatched, setSegmentUnmatched] = useState<string[]>([]);
+  const [segmentMode, setSegmentMode] = useState<ApplyMode>("replace");
   const [segmentApplying, setSegmentApplying] = useState(false);
   const [segmentResult, setSegmentResult] = useState<SegmentApplyResult | null>(null);
-  const segmentApplyAttempted = useRef(false);
+  const segmentFetchAttempted = useRef(false);
 
   useEffect(() => {
     if (lastResult?.success) {
@@ -215,16 +238,15 @@ export default function ResultsScreen() {
     !!selectedSessionId &&
     !!(scanCategoryId || scanLocationId);
 
-  const doSegmentApply = useCallback(async () => {
+  const doSegmentFetch = useCallback(async () => {
     const scanData = lastResult?.data;
     if (!selectedSessionId || (!scanCategoryId && !scanLocationId) || !scanData) return;
-    setSegmentApplying(true);
-    const result: SegmentApplyResult = { applied: [], unmatched: [], error: null };
+    setSegmentFetching(true);
+    setSegmentFetchError(null);
     try {
       const scanItems = extractScanItems(scanData);
       if (!scanItems.length) {
-        result.error = "No countable items found in scan response.";
-        setSegmentResult(result);
+        setSegmentFetchError("No countable items found in scan response.");
         return;
       }
       const token = await getToken();
@@ -236,34 +258,62 @@ export default function ResultsScreen() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!invRes.ok) {
-        result.error = `Could not load inventory lines. (${invRes.status})`;
-        setSegmentResult(result);
+        setSegmentFetchError(`Could not load inventory lines. (${invRes.status})`);
         return;
       }
       const invJson = (await invRes.json()) as unknown;
       const lines = extractLines(invJson);
+      const pending: SegmentPendingMatch[] = [];
+      const unmatched: string[] = [];
+      for (const scanItem of scanItems) {
+        const line = bestLineMatch(scanItem.name, lines);
+        if (line) {
+          pending.push({
+            lineId: line.id,
+            name: line.name,
+            scanQty: scanItem.qty,
+            currentCount: line.currentCount,
+          });
+        } else {
+          unmatched.push(scanItem.name);
+        }
+      }
+      setSegmentPending(pending);
+      setSegmentUnmatched(unmatched);
+    } catch {
+      setSegmentFetchError("Network error loading inventory.");
+    } finally {
+      setSegmentFetching(false);
+    }
+  }, [backendUrl, getToken, selectedSessionId, scanCategoryId, scanLocationId, lastResult]);
+
+  const doSegmentConfirm = useCallback(async () => {
+    if (!segmentPending || !selectedSessionId) return;
+    setSegmentApplying(true);
+    const result: SegmentApplyResult = { applied: [], unmatched: [...segmentUnmatched], error: null };
+    try {
+      const token = await getToken();
       await Promise.all(
-        scanItems.map(async (scanItem) => {
-          const line = bestLineMatch(scanItem.name, lines);
-          if (!line) {
-            result.unmatched.push(scanItem.name);
-            return;
-          }
+        segmentPending.map(async (match) => {
+          const finalCount =
+            segmentMode === "add"
+              ? match.currentCount + match.scanQty
+              : match.scanQty;
           const patchRes = await fetch(
-            `${backendUrl}/api/mobile/sessions/${selectedSessionId}/lines/${line.id}`,
+            `${backendUrl}/api/mobile/sessions/${selectedSessionId}/lines/${match.lineId}`,
             {
               method: "PATCH",
               headers: {
                 "Content-Type": "application/json",
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
               },
-              body: JSON.stringify({ count: scanItem.qty }),
+              body: JSON.stringify({ count: finalCount }),
             }
           );
           if (patchRes.ok) {
-            result.applied.push({ name: line.name, qty: scanItem.qty });
+            result.applied.push({ name: match.name, qty: finalCount });
           } else {
-            result.unmatched.push(scanItem.name);
+            result.unmatched.push(match.name);
           }
         })
       );
@@ -275,26 +325,28 @@ export default function ResultsScreen() {
     } finally {
       setSegmentApplying(false);
       setSegmentResult(result);
+      setSegmentPending(null);
       const delay = result.applied.length > 0 ? 1500 : 2500;
       setTimeout(() => {
         router.back();
         setTimeout(() => router.back(), 320);
       }, delay);
     }
-  }, [backendUrl, getToken, selectedSessionId, scanCategoryId, scanLocationId, lastResult]);
+  }, [backendUrl, getToken, selectedSessionId, segmentPending, segmentUnmatched, segmentMode]);
 
   useEffect(() => {
     if (
       isSegmentScan &&
       lastResult?.success &&
-      !segmentApplyAttempted.current &&
-      !segmentApplying &&
-      !segmentResult
+      !segmentFetchAttempted.current &&
+      !segmentFetching &&
+      !segmentPending &&
+      !segmentFetchError
     ) {
-      segmentApplyAttempted.current = true;
-      doSegmentApply();
+      segmentFetchAttempted.current = true;
+      doSegmentFetch();
     }
-  }, [isSegmentScan, lastResult, segmentApplying, segmentResult, doSegmentApply]);
+  }, [isSegmentScan, lastResult, segmentFetching, segmentPending, segmentFetchError, doSegmentFetch]);
 
   const handleScanAgain = () => {
     setLastResult(null);
@@ -358,10 +410,11 @@ export default function ResultsScreen() {
   }, [suggestedCount]);
 
   const doApply = useCallback(
-    async (itemId: string, sessionId: string, count: number) => {
+    async (itemId: string, sessionId: string, scanQty: number, mode: ApplyMode, existingCount: number) => {
       setApplying(true);
       setApplyError(null);
       try {
+        const finalCount = mode === "add" ? existingCount + scanQty : scanQty;
         const token = await getToken();
         const res = await fetch(
           `${backendUrl}/api/mobile/sessions/${sessionId}/lines/${itemId}`,
@@ -371,7 +424,7 @@ export default function ResultsScreen() {
               "Content-Type": "application/json",
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
-            body: JSON.stringify({ count }),
+            body: JSON.stringify({ count: finalCount }),
           }
         );
         if (res.ok) {
@@ -396,26 +449,12 @@ export default function ResultsScreen() {
     [backendUrl, getToken, selectedItemName, setSelectedItemId, setSelectedItemName]
   );
 
-  useEffect(() => {
-    if (
-      selectedItemId &&
-      selectedSessionId &&
-      success &&
-      suggestedCount !== null &&
-      !autoApplyAttempted.current &&
-      !applying &&
-      !applied
-    ) {
-      autoApplyAttempted.current = true;
-      doApply(selectedItemId, selectedSessionId, suggestedCount);
-    }
-  }, [selectedItemId, selectedSessionId, success, suggestedCount, applying, applied, doApply]);
-
   const handleApplyToItem = async () => {
     if (!selectedItemId || !selectedSessionId) return;
-    const count = parseFloat(applyCountStr);
-    if (isNaN(count) || count < 0) return;
-    await doApply(selectedItemId, selectedSessionId, count);
+    const scanQty = parseFloat(applyCountStr);
+    if (isNaN(scanQty) || scanQty < 0) return;
+    const existingCount = selectedItemCurrentCount ?? 0;
+    await doApply(selectedItemId, selectedSessionId, scanQty, applyMode, existingCount);
   };
 
   const showItemApply = !applied && !!selectedItemId && !!selectedSessionId && success;
@@ -430,6 +469,119 @@ export default function ResultsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {segmentFetching && (
+          <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={styles.applyIconWrap}>
+                <ActivityIndicator size="small" color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>Matching items…</Text>
+                <Text style={styles.applyCardSub}>Loading inventory to find matches</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {segmentFetchError && !segmentFetching && (
+          <View style={[styles.applyCard, { borderColor: "#EF4444" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={[styles.applyIconWrap, { backgroundColor: "#FEE2E2" }]}>
+                <Feather name="alert-circle" size={18} color="#DC2626" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>Could not match items</Text>
+                <Text style={[styles.applyCardSub, { color: "#B91C1C" }]}>{segmentFetchError}</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {segmentPending && !segmentApplying && !segmentResult && (
+          <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={styles.applyIconWrap}>
+                <Feather name="list" size={20} color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>
+                  Review {segmentPending.length} matched {segmentPending.length === 1 ? "item" : "items"}
+                </Text>
+                <Text style={styles.applyCardSub}>Confirm before saving counts</Text>
+              </View>
+            </View>
+
+            <View style={styles.modeToggleRow}>
+              <Pressable
+                style={[styles.modeBtn, segmentMode === "replace" && styles.modeBtnActive]}
+                onPress={() => setSegmentMode("replace")}
+              >
+                <Text style={[styles.modeBtnText, segmentMode === "replace" && styles.modeBtnTextActive]}>
+                  Replace
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.modeBtn, segmentMode === "add" && styles.modeBtnActive]}
+                onPress={() => setSegmentMode("add")}
+              >
+                <Text style={[styles.modeBtnText, segmentMode === "add" && styles.modeBtnTextActive]}>
+                  Add to existing
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.reviewTable}>
+              <View style={styles.reviewHeader}>
+                <Text style={[styles.reviewHeaderCell, { flex: 2 }]}>Item</Text>
+                <Text style={styles.reviewHeaderCell}>Current</Text>
+                <Text style={styles.reviewHeaderCell}>Scan</Text>
+                <Text style={styles.reviewHeaderCell}>Final</Text>
+              </View>
+              {segmentPending.map((match, i) => {
+                const finalQty = segmentMode === "add"
+                  ? match.currentCount + match.scanQty
+                  : match.scanQty;
+                return (
+                  <View
+                    key={match.lineId}
+                    style={[
+                      styles.reviewRow,
+                      i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
+                    ]}
+                  >
+                    <Text style={[styles.reviewCell, { flex: 2 }]} numberOfLines={1}>{match.name}</Text>
+                    <Text style={styles.reviewCell}>{match.currentCount}</Text>
+                    <Text style={styles.reviewCell}>+{match.scanQty}</Text>
+                    <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalQty}</Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            {segmentUnmatched.length > 0 && (
+              <View style={{ gap: 4 }}>
+                <Text style={[styles.applyCardSub, { color: "#92400E" }]}>
+                  {segmentUnmatched.length} not matched — count manually:
+                </Text>
+                {segmentUnmatched.map((name, i) => (
+                  <Text key={i} style={[styles.applyCardSub, { paddingLeft: 8 }]}>• {name}</Text>
+                ))}
+              </View>
+            )}
+
+            <Pressable
+              style={({ pressed }) => [styles.applyBtn, { opacity: pressed ? 0.75 : 1 }]}
+              onPress={doSegmentConfirm}
+              testID="segment-confirm-btn"
+            >
+              <Feather name="check" size={18} color="#fff" />
+              <Text style={styles.applyBtnText}>
+                Confirm & Save {segmentPending.length} {segmentPending.length === 1 ? "Count" : "Counts"}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
         {segmentApplying && (
           <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
             <View style={styles.applyCardHeader}>
@@ -437,8 +589,8 @@ export default function ResultsScreen() {
                 <ActivityIndicator size="small" color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Applying counts to segment…</Text>
-                <Text style={styles.applyCardSub}>Matching items and saving counts</Text>
+                <Text style={styles.applyCardTitle}>Saving counts…</Text>
+                <Text style={styles.applyCardSub}>Patching inventory lines</Text>
               </View>
             </View>
           </View>
@@ -449,7 +601,7 @@ export default function ResultsScreen() {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Feather name="check-circle" size={18} color="#059669" />
               <Text style={styles.appliedText}>
-                {segmentResult.applied.length} applied
+                {segmentResult.applied.length} saved
                 {segmentResult.unmatched.length > 0
                   ? ` · ${segmentResult.unmatched.length} not matched`
                   : ""}
@@ -457,33 +609,8 @@ export default function ResultsScreen() {
               </Text>
             </View>
             {segmentResult.applied.map((a, i) => (
-              <Text
-                key={i}
-                style={[styles.appliedText, { fontSize: 13, paddingLeft: 28 }]}
-              >
+              <Text key={i} style={[styles.appliedText, { fontSize: 13, paddingLeft: 28 }]}>
                 • {a.name}: {a.qty}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        {segmentResult && segmentResult.unmatched.length > 0 && (
-          <View style={[styles.applyCard, { borderColor: "#F59E0B" }]}>
-            <View style={styles.applyCardHeader}>
-              <View style={[styles.applyIconWrap, { backgroundColor: "#FEF3C7" }]}>
-                <Feather name="alert-triangle" size={18} color="#D97706" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>
-                  {segmentResult.unmatched.length}{" "}
-                  {segmentResult.unmatched.length === 1 ? "item" : "items"} not matched
-                </Text>
-                <Text style={styles.applyCardSub}>Count these manually</Text>
-              </View>
-            </View>
-            {segmentResult.unmatched.map((name, i) => (
-              <Text key={i} style={[styles.applyCardSub, { paddingLeft: 4 }]}>
-                • {name}
               </Text>
             ))}
           </View>
@@ -496,25 +623,21 @@ export default function ResultsScreen() {
                 <Feather name="alert-circle" size={18} color="#DC2626" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>
-                  Could not apply counts
-                </Text>
-                <Text style={[styles.applyCardSub, { color: "#B91C1C" }]}>
-                  {segmentResult.error}
-                </Text>
+                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>Could not save counts</Text>
+                <Text style={[styles.applyCardSub, { color: "#B91C1C" }]}>{segmentResult.error}</Text>
               </View>
             </View>
           </View>
         )}
 
-        {applying && autoApplyAttempted.current && (
+        {applying && (
           <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
             <View style={styles.applyCardHeader}>
               <View style={styles.applyIconWrap}>
                 <ActivityIndicator size="small" color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Applying count automatically…</Text>
+                <Text style={styles.applyCardTitle}>Saving count…</Text>
                 <Text style={styles.applyCardSub} numberOfLines={1}>
                   {selectedItemName ?? "Selected item"}
                 </Text>
@@ -523,7 +646,7 @@ export default function ResultsScreen() {
           </View>
         )}
 
-        {showItemApply && !applying && suggestedCount === null && (
+        {showItemApply && !applying && (
           <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
             <View style={styles.applyCardHeader}>
               <View style={styles.applyIconWrap}>
@@ -537,12 +660,33 @@ export default function ResultsScreen() {
               </View>
             </View>
 
-            <Text style={styles.applyHint}>
-              No matching count found. Enter the count manually.
-            </Text>
+            {suggestedCount === null && (
+              <Text style={styles.applyHint}>No matching count found in scan. Enter manually.</Text>
+            )}
+
+            <View style={styles.modeToggleRow}>
+              <Pressable
+                style={[styles.modeBtn, applyMode === "replace" && styles.modeBtnActive]}
+                onPress={() => setApplyMode("replace")}
+              >
+                <Text style={[styles.modeBtnText, applyMode === "replace" && styles.modeBtnTextActive]}>
+                  Replace
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.modeBtn, applyMode === "add" && styles.modeBtnActive]}
+                onPress={() => setApplyMode("add")}
+              >
+                <Text style={[styles.modeBtnText, applyMode === "add" && styles.modeBtnTextActive]}>
+                  Add to existing
+                </Text>
+              </Pressable>
+            </View>
 
             <View style={styles.applyInputRow}>
-              <Text style={styles.applyInputLabel}>Count to apply</Text>
+              <Text style={styles.applyInputLabel}>
+                {applyMode === "add" ? "Add quantity" : "New count"}
+              </Text>
               <TextInput
                 style={[styles.applyInput, { borderColor: "#D97706" }]}
                 value={applyCountStr}
@@ -554,6 +698,13 @@ export default function ResultsScreen() {
                 testID="apply-count-input"
               />
             </View>
+
+            {applyMode === "add" && selectedItemCurrentCount !== null && (
+              <Text style={[styles.applyHint, { color: "#059669" }]}>
+                Final count: {selectedItemCurrentCount} + {parseFloat(applyCountStr) || 0} ={" "}
+                {selectedItemCurrentCount + (parseFloat(applyCountStr) || 0)}
+              </Text>
+            )}
 
             {applyError ? (
               <Text style={styles.applyErrorText}>{applyError}</Text>
@@ -569,7 +720,9 @@ export default function ResultsScreen() {
               testID="apply-count-btn"
             >
               <Feather name="check" size={18} color="#fff" />
-              <Text style={styles.applyBtnText}>Apply Count</Text>
+              <Text style={styles.applyBtnText}>
+                {applyMode === "add" ? "Add to Count" : "Apply Count"}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -876,6 +1029,74 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     color: "#92400E",
+  },
+  modeToggleRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  modeBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: "center",
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1.5,
+    borderColor: "#FDE68A",
+  },
+  modeBtnActive: {
+    backgroundColor: "#D97706",
+    borderColor: "#D97706",
+  },
+  modeBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#92400E",
+  },
+  modeBtnTextActive: {
+    color: "#fff",
+  },
+  reviewTable: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    overflow: "hidden",
+  },
+  reviewHeader: {
+    flexDirection: "row",
+    backgroundColor: "#FEF3C7",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  reviewHeaderCell: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#92400E",
+    textAlign: "center",
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  reviewRow: {
+    flexDirection: "row",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 6,
+    backgroundColor: "#FFFBEB",
+  },
+  reviewCell: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#78350F",
+    textAlign: "center",
+  },
+  reviewFinalCell: {
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    color: "#059669",
   },
   applyInputRow: {
     flexDirection: "row",
