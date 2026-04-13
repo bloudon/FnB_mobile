@@ -236,12 +236,11 @@ export default function ResultsScreen() {
 
   const isSegmentScan =
     !selectedItemId &&
-    !!selectedSessionId &&
-    !!(scanCategoryId || scanLocationId);
+    !!selectedSessionId;
 
   const doSegmentFetch = useCallback(async () => {
     const scanData = lastResult?.data;
-    if (!selectedSessionId || (!scanCategoryId && !scanLocationId) || !scanData) return;
+    if (!selectedSessionId || !scanData) return;
     setSegmentFetching(true);
     setSegmentFetchError(null);
     try {
