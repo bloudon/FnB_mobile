@@ -24,7 +24,7 @@ const MAX_FRAMES = 5;
 export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { backendUrl, setLastResult, selectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, scanCategoryId, scanLocationId } = useScan();
+  const { backendUrl, setLastResult, selectedSessionId, setSelectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, scanCategoryId, scanLocationId } = useScan();
   const { getToken, logout } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
@@ -44,6 +44,20 @@ export default function CameraScreen() {
       }
     };
   }, [setSelectedItemId, setSelectedItemName]);
+
+  useEffect(() => {
+    if (selectedSessionId) return;
+    getToken().then((token) => {
+      if (!token) return;
+      return fetch(`${backendUrl}/api/mobile/sessions/active`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }).then((res) => {
+      if (res && res.ok) return res.json();
+    }).then((data) => {
+      if (data?.id) setSelectedSessionId(data.id);
+    }).catch(() => {});
+  }, []);
 
   const sweepImages = async (uris: string[]) => {
     sweepInitiated.current = true;
