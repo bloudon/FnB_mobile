@@ -207,20 +207,21 @@ export default function ResultsScreen() {
     backendUrl,
     scanCategoryId,
     scanLocationId,
+    setLastApplied,
   } = useScan();
 
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applyCountStr, setApplyCountStr] = useState("0");
-  const [applyMode, setApplyMode] = useState<ApplyMode>("replace");
+  const [applyMode, setApplyMode] = useState<ApplyMode>("add");
   const appliedItemNameRef = useRef<string | null>(null);
 
   const [segmentFetching, setSegmentFetching] = useState(false);
   const [segmentFetchError, setSegmentFetchError] = useState<string | null>(null);
   const [segmentPending, setSegmentPending] = useState<SegmentPendingMatch[] | null>(null);
   const [segmentUnmatched, setSegmentUnmatched] = useState<string[]>([]);
-  const [segmentMode, setSegmentMode] = useState<ApplyMode>("replace");
+  const [segmentMode, setSegmentMode] = useState<ApplyMode>("add");
   const [segmentApplying, setSegmentApplying] = useState(false);
   const [segmentResult, setSegmentResult] = useState<SegmentApplyResult | null>(null);
   const segmentFetchAttempted = useRef(false);
@@ -430,6 +431,7 @@ export default function ResultsScreen() {
         if (res.ok) {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           appliedItemNameRef.current = selectedItemName;
+          setLastApplied(itemId, finalCount);
           setApplied(true);
           setSelectedItemId(null);
           setSelectedItemName(null);

@@ -334,17 +334,19 @@ export default function CountScreen() {
               {countedItems} of {totalItems} items counted
             </Text>
           </View>
-          <Pressable
-            style={({ pressed }) => [
-              styles.segmentScanBtn,
-              { opacity: pressed ? 0.75 : 1 },
-            ]}
-            onPress={handleScanSegment}
-            testID="scan-segment-btn"
-          >
-            <Feather name="camera" size={16} color="#D97706" />
-            <Text style={styles.segmentScanText}>Scan</Text>
-          </Pressable>
+          {groupType !== "category" && (
+            <Pressable
+              style={({ pressed }) => [
+                styles.segmentScanBtn,
+                { opacity: pressed ? 0.75 : 1 },
+              ]}
+              onPress={handleScanSegment}
+              testID="scan-segment-btn"
+            >
+              <Feather name="camera" size={16} color="#D97706" />
+              <Text style={styles.segmentScanText}>Scan</Text>
+            </Pressable>
+          )}
         </View>
         {totalItems > 0 && (
           <View style={styles.segmentProgressTrack}>

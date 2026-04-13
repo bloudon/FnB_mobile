@@ -32,6 +32,9 @@ interface ScanContextValue {
   setScanCategoryId: (id: string | null) => void;
   scanLocationId: string | null;
   setScanLocationId: (id: string | null) => void;
+  lastAppliedItemId: string | null;
+  lastAppliedCount: number | null;
+  setLastApplied: (itemId: string | null, count: number | null) => void;
 }
 
 const ScanContext = createContext<ScanContextValue | null>(null);
@@ -46,6 +49,13 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [selectedItemCurrentCount, setSelectedItemCurrentCount] = useState<number | null>(null);
   const [scanCategoryId, setScanCategoryId] = useState<string | null>(null);
   const [scanLocationId, setScanLocationId] = useState<string | null>(null);
+  const [lastAppliedItemId, setLastAppliedItemId] = useState<string | null>(null);
+  const [lastAppliedCount, setLastAppliedCount] = useState<number | null>(null);
+
+  const setLastApplied = (itemId: string | null, count: number | null) => {
+    setLastAppliedItemId(itemId);
+    setLastAppliedCount(count);
+  };
 
   useEffect(() => {
     async function loadPersistedValues() {
@@ -116,6 +126,9 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         setScanCategoryId,
         scanLocationId,
         setScanLocationId,
+        lastAppliedItemId,
+        lastAppliedCount,
+        setLastApplied,
       }}
     >
       {children}

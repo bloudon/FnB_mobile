@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -19,7 +19,16 @@ import { useScan } from "@/context/ScanContext";
 export default function ItemDetailScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { setSelectedItemId, setSelectedItemName, setSelectedItemCurrentCount, setScanCategoryId, setScanLocationId } = useScan();
+  const {
+    setSelectedItemId,
+    setSelectedItemName,
+    setSelectedItemCurrentCount,
+    setScanCategoryId,
+    setScanLocationId,
+    lastAppliedItemId,
+    lastAppliedCount,
+    setLastApplied,
+  } = useScan();
 
   const {
     sessionId,
@@ -61,6 +70,15 @@ export default function ItemDetailScreen() {
   useEffect(() => {
     setInputVal(String(localCount));
   }, [localCount]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (lastAppliedItemId && lastAppliedItemId === itemId && lastAppliedCount !== null) {
+        setLocalCount(lastAppliedCount);
+        setLastApplied(null, null);
+      }
+    }, [lastAppliedItemId, lastAppliedCount, itemId, setLastApplied])
+  );
 
   const handleIncrement = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
