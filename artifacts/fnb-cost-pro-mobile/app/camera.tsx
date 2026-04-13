@@ -55,7 +55,8 @@ export default function CameraScreen() {
     }).then((res) => {
       if (res && res.ok) return res.json();
     }).then((data) => {
-      if (data?.id) setSelectedSessionId(data.id);
+      const id = Array.isArray(data) ? data[0]?.id : data?.id;
+      if (id) setSelectedSessionId(id);
     }).catch(() => {});
   }, []);
 
