@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,9 +13,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WebView, { WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
-import { useScan } from "@/context/ScanContext";
 
-const INVENTORY_BASE_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
+const INVENTORY_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
 
 const INJECTED_SCRIPT = `(function(){
   var tok=new URLSearchParams(window.location.search).get('mobileToken');
@@ -31,57 +30,44 @@ const INJECTED_SCRIPT = `(function(){
 export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
   const { getToken } = useAuth();
-  const { backendUrl } = useScan();
   const webViewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
 
-  const [webToken, setWebToken] = useState<string | null>(null);
+  const [mobileToken, setMobileToken] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(true);
   const [tokenError, setTokenError] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState(false);
 
-  const fetchWebToken = useCallback(async () => {
+  const loadToken = useCallback(async () => {
     setTokenLoading(true);
     setTokenError(false);
-    setWebToken(null);
+    setMobileToken(null);
     setPageError(false);
     setPageLoading(true);
     try {
-      const authToken = await getToken();
-      if (!authToken) {
+      const tok = await getToken();
+      if (!tok) {
         setTokenError(true);
         return;
       }
-      const res = await fetch(`${backendUrl}/api/mobile/auth/web-token`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (!res.ok) {
-        setTokenError(true);
-        return;
-      }
-      const data = (await res.json()) as { webToken: string };
-      setWebToken(data.webToken);
+      setMobileToken(tok);
     } catch {
       setTokenError(true);
     } finally {
       setTokenLoading(false);
     }
-  }, [backendUrl, getToken]);
+  }, [getToken]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchWebToken();
-    }, [fetchWebToken])
+      loadToken();
+    }, [loadToken])
   );
 
   const handleBackPress = useCallback(() => {
     if (canGoBackRef.current && webViewRef.current) {
       webViewRef.current.goBack();
-      return true;
-    }
-    if (router.canGoBack()) {
-      router.back();
       return true;
     }
     return false;
@@ -100,8 +86,8 @@ export default function InventoryWebScreen() {
   }, []);
 
   const handleWebViewRetry = useCallback(() => {
-    fetchWebToken();
-  }, [fetchWebToken]);
+    loadToken();
+  }, [loadToken]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -109,7 +95,7 @@ export default function InventoryWebScreen() {
     return (
       <View style={[styles.centered, { paddingBottom: bottomPad }]}>
         <ActivityIndicator size="large" color="#1B4332" />
-        <Text style={styles.loadingText}>Preparing secure session…</Text>
+        <Text style={styles.loadingText}>Opening inventory…</Text>
       </View>
     );
   }
@@ -121,11 +107,11 @@ export default function InventoryWebScreen() {
           <Feather name="wifi-off" size={36} color="#DC2626" />
           <Text style={styles.errorTitle}>Could not connect</Text>
           <Text style={styles.errorDesc}>
-            Unable to start a secure session. Check your connection and try again.
+            Your session could not be loaded. Please try again.
           </Text>
           <Pressable
             style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
-            onPress={fetchWebToken}
+            onPress={loadToken}
             testID="token-retry-btn"
           >
             <Feather name="refresh-cw" size={16} color="#fff" />
@@ -136,8 +122,8 @@ export default function InventoryWebScreen() {
     );
   }
 
-  const webViewUri = webToken
-    ? `${INVENTORY_BASE_URL}&mobileToken=${encodeURIComponent(webToken)}`
+  const webViewUri = mobileToken
+    ? `${INVENTORY_URL}&mobileToken=${encodeURIComponent(mobileToken)}`
     : null;
 
   return (
