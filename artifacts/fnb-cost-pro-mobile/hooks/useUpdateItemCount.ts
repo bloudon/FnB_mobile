@@ -14,7 +14,7 @@ export function useUpdateItemCount(sessionId: string) {
 
   const patch = useCallback(
     async (itemId: string, count: number): Promise<void> => {
-      const url = `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`;
+      const url = `${backendUrl}/api/mobile/sessions/${sessionId}/lines/${itemId}`;
       try {
         const token = await getToken();
         const res = await fetch(url, {
