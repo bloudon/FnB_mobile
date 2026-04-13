@@ -52,7 +52,7 @@ function normalizeItem(raw: Record<string, unknown>): InventoryItem {
     unit: strOrNull(raw.unit ?? raw.unitName ?? raw.unit_name),
     categoryId: str(raw.categoryId ?? raw.category_id ?? raw.categoryName ?? raw.category_name),
     categoryName: str(raw.categoryName ?? raw.category_name ?? raw.category),
-    locationId: strOrNull(raw.locationId ?? raw.location_id ?? raw.locationName ?? raw.location_name),
+    locationId: strOrNull(raw.locationId ?? raw.location_id),
     locationName: strOrNull(raw.locationName ?? raw.location_name ?? raw.location),
     currentCount: num(raw.currentCount ?? raw.current_count ?? raw.count ?? raw.quantity),
     expectedCount: numOrNull(raw.expectedCount ?? raw.expected_count ?? raw.expected),
