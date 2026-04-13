@@ -54,7 +54,7 @@ export default function CameraScreen() {
     try {
       const formData = new FormData();
       for (let i = 0; i < uris.length; i++) {
-        formData.append("images", {
+        formData.append("image", {
           uri: uris[i],
           name: `image_${i}.jpg`,
           type: "image/jpeg",

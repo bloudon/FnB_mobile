@@ -15,6 +15,7 @@ export function useUpdateItemCount(sessionId: string) {
   const patch = useCallback(
     async (itemId: string, count: number): Promise<void> => {
       const url = `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`;
+      console.log(`[useUpdateItemCount] PATCH → ${url} count=${count}`);
       try {
         const token = await getToken();
         const res = await fetch(url, {
@@ -25,7 +26,9 @@ export function useUpdateItemCount(sessionId: string) {
           },
           body: JSON.stringify({ count }),
         });
-        if (!res.ok) {
+        if (res.ok) {
+          console.log(`[useUpdateItemCount] PATCH OK ${res.status} — ${url}`);
+        } else {
           let body = "";
           try { body = await res.text(); } catch {}
           console.warn(
