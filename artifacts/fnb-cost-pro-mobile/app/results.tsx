@@ -25,6 +25,22 @@ type InventoryItem = {
   confidence: Confidence | null;
 };
 
+type ScanItem = {
+  name: string;
+  qty: number;
+};
+
+type SegmentLine = {
+  id: string;
+  name: string;
+};
+
+type SegmentApplyResult = {
+  applied: Array<{ name: string; qty: number }>;
+  unmatched: string[];
+  error: string | null;
+};
+
 const CONFIDENCE_COLORS: Record<Confidence, { bg: string; text: string }> = {
   high: { bg: "#DCFCE7", text: "#166534" },
   medium: { bg: "#FEF3C7", text: "#92400E" },
@@ -95,6 +111,69 @@ function parseNumericCount(value: string): number | null {
   return match ? parseFloat(match[1]) : null;
 }
 
+function extractScanItems(data: unknown): ScanItem[] {
+  if (!data || typeof data !== "object") return [];
+  const obj = data as Record<string, unknown>;
+  const candidates = [obj["items"], obj["inventory"], obj["results"], obj["data"]];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      return candidate.slice(0, 50).flatMap((item: unknown): ScanItem[] => {
+        if (typeof item === "object" && item !== null) {
+          const o = item as Record<string, unknown>;
+          const name = String(o["name"] ?? o["item"] ?? o["product"] ?? "").trim();
+          const rawQty =
+            o["estimatedQty"] ?? o["quantity"] ?? o["count"] ?? o["qty"] ?? o["amount"];
+          const qty =
+            typeof rawQty === "number"
+              ? rawQty
+              : typeof rawQty === "string"
+              ? parseFloat(rawQty)
+              : NaN;
+          if (name && !isNaN(qty) && qty >= 0) {
+            return [{ name, qty: Math.round(qty) }];
+          }
+        }
+        return [];
+      });
+    }
+  }
+  return [];
+}
+
+function extractLines(json: unknown): SegmentLine[] {
+  let raws: Record<string, unknown>[] = [];
+  if (Array.isArray(json)) {
+    raws = json as Record<string, unknown>[];
+  } else if (json && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    if (Array.isArray(obj.items)) {
+      raws = obj.items as Record<string, unknown>[];
+    } else if (Array.isArray(obj.data)) {
+      raws = obj.data as Record<string, unknown>[];
+    } else if (obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+      const inner = obj.data as Record<string, unknown>;
+      if (Array.isArray(inner.items)) raws = inner.items as Record<string, unknown>[];
+    }
+  }
+  return raws
+    .map((raw) => ({
+      id: String(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id ?? ""),
+      name: String(raw.name ?? "").trim(),
+    }))
+    .filter((l) => l.id && l.name);
+}
+
+function bestLineMatch(aiName: string, lines: SegmentLine[]): SegmentLine | null {
+  const ai = aiName.toLowerCase();
+  const exact = lines.find((l) => l.name.toLowerCase() === ai);
+  if (exact) return exact;
+  const aiContains = lines.find((l) => ai.includes(l.name.toLowerCase()));
+  if (aiContains) return aiContains;
+  const lineContains = lines.find((l) => l.name.toLowerCase().includes(ai));
+  if (lineContains) return lineContains;
+  return null;
+}
+
 export default function ResultsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -108,6 +187,8 @@ export default function ResultsScreen() {
     setSelectedItemName,
     selectedSessionId,
     backendUrl,
+    scanCategoryId,
+    scanLocationId,
   } = useScan();
 
   const [applying, setApplying] = useState(false);
@@ -117,6 +198,10 @@ export default function ResultsScreen() {
   const autoApplyAttempted = useRef(false);
   const appliedItemNameRef = useRef<string | null>(null);
 
+  const [segmentApplying, setSegmentApplying] = useState(false);
+  const [segmentResult, setSegmentResult] = useState<SegmentApplyResult | null>(null);
+  const segmentApplyAttempted = useRef(false);
+
   useEffect(() => {
     if (lastResult?.success) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -124,6 +209,91 @@ export default function ResultsScreen() {
   }, [lastResult]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const isSegmentScan =
+    !selectedItemId &&
+    !!selectedSessionId &&
+    !!(scanCategoryId || scanLocationId);
+
+  const doSegmentApply = useCallback(async () => {
+    const scanData = lastResult?.data;
+    if (!selectedSessionId || (!scanCategoryId && !scanLocationId) || !scanData) return;
+    setSegmentApplying(true);
+    const result: SegmentApplyResult = { applied: [], unmatched: [], error: null };
+    try {
+      const scanItems = extractScanItems(scanData);
+      if (!scanItems.length) {
+        result.error = "No countable items found in scan response.";
+        setSegmentResult(result);
+        return;
+      }
+      const token = await getToken();
+      const params = new URLSearchParams();
+      if (scanCategoryId) params.set("categoryId", scanCategoryId);
+      else if (scanLocationId) params.set("locationId", scanLocationId);
+      const invUrl = `${backendUrl}/api/mobile/sessions/${selectedSessionId}/inventory?${params}`;
+      const invRes = await fetch(invUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!invRes.ok) {
+        result.error = `Could not load inventory lines. (${invRes.status})`;
+        setSegmentResult(result);
+        return;
+      }
+      const invJson = (await invRes.json()) as unknown;
+      const lines = extractLines(invJson);
+      await Promise.all(
+        scanItems.map(async (scanItem) => {
+          const line = bestLineMatch(scanItem.name, lines);
+          if (!line) {
+            result.unmatched.push(scanItem.name);
+            return;
+          }
+          const patchRes = await fetch(
+            `${backendUrl}/api/mobile/sessions/${selectedSessionId}/lines/${line.id}`,
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({ count: scanItem.qty }),
+            }
+          );
+          if (patchRes.ok) {
+            result.applied.push({ name: line.name, qty: scanItem.qty });
+          } else {
+            result.unmatched.push(scanItem.name);
+          }
+        })
+      );
+      if (result.applied.length > 0) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setTimeout(() => {
+          router.back();
+          setTimeout(() => router.back(), 320);
+        }, 1500);
+      }
+    } catch {
+      result.error = "Network error while applying counts.";
+    } finally {
+      setSegmentApplying(false);
+      setSegmentResult(result);
+    }
+  }, [backendUrl, getToken, selectedSessionId, scanCategoryId, scanLocationId, lastResult]);
+
+  useEffect(() => {
+    if (
+      isSegmentScan &&
+      lastResult?.success &&
+      !segmentApplyAttempted.current &&
+      !segmentApplying &&
+      !segmentResult
+    ) {
+      segmentApplyAttempted.current = true;
+      doSegmentApply();
+    }
+  }, [isSegmentScan, lastResult, segmentApplying, segmentResult, doSegmentApply]);
 
   const handleScanAgain = () => {
     setLastResult(null);
@@ -186,41 +356,44 @@ export default function ResultsScreen() {
     }
   }, [suggestedCount]);
 
-  const doApply = useCallback(async (itemId: string, sessionId: string, count: number) => {
-    setApplying(true);
-    setApplyError(null);
-    try {
-      const token = await getToken();
-      const res = await fetch(
-        `${backendUrl}/api/mobile/sessions/${sessionId}/inventory/${itemId}`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ count }),
+  const doApply = useCallback(
+    async (itemId: string, sessionId: string, count: number) => {
+      setApplying(true);
+      setApplyError(null);
+      try {
+        const token = await getToken();
+        const res = await fetch(
+          `${backendUrl}/api/mobile/sessions/${sessionId}/lines/${itemId}`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ count }),
+          }
+        );
+        if (res.ok) {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          appliedItemNameRef.current = selectedItemName;
+          setApplied(true);
+          setSelectedItemId(null);
+          setSelectedItemName(null);
+          setTimeout(() => {
+            router.back();
+            setTimeout(() => router.back(), 320);
+          }, 800);
+        } else {
+          setApplyError(`Failed to save count. (${res.status})`);
         }
-      );
-      if (res.ok) {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        appliedItemNameRef.current = selectedItemName;
-        setApplied(true);
-        setSelectedItemId(null);
-        setSelectedItemName(null);
-        setTimeout(() => {
-          router.back();
-          setTimeout(() => router.back(), 320);
-        }, 800);
-      } else {
-        setApplyError(`Failed to save count. (${res.status})`);
+      } catch {
+        setApplyError("Network error. Could not save count.");
+      } finally {
+        setApplying(false);
       }
-    } catch {
-      setApplyError("Network error. Could not save count.");
-    } finally {
-      setApplying(false);
-    }
-  }, [backendUrl, getToken, setSelectedItemId, setSelectedItemName]);
+    },
+    [backendUrl, getToken, selectedItemName, setSelectedItemId, setSelectedItemName]
+  );
 
   useEffect(() => {
     if (
@@ -256,6 +429,80 @@ export default function ResultsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {segmentApplying && (
+          <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={styles.applyIconWrap}>
+                <ActivityIndicator size="small" color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>Applying counts to segment…</Text>
+                <Text style={styles.applyCardSub}>Matching items and saving counts</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {segmentResult && segmentResult.applied.length > 0 && (
+          <View style={[styles.appliedBanner, { flexDirection: "column", alignItems: "flex-start", gap: 6 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Feather name="check-circle" size={18} color="#059669" />
+              <Text style={styles.appliedText}>
+                {segmentResult.applied.length}{" "}
+                {segmentResult.applied.length === 1 ? "count" : "counts"} applied. Returning…
+              </Text>
+            </View>
+            {segmentResult.applied.map((a, i) => (
+              <Text
+                key={i}
+                style={[styles.appliedText, { fontSize: 13, paddingLeft: 28 }]}
+              >
+                • {a.name}: {a.qty}
+              </Text>
+            ))}
+          </View>
+        )}
+
+        {segmentResult && segmentResult.unmatched.length > 0 && (
+          <View style={[styles.applyCard, { borderColor: "#F59E0B" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={[styles.applyIconWrap, { backgroundColor: "#FEF3C7" }]}>
+                <Feather name="alert-triangle" size={18} color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>
+                  {segmentResult.unmatched.length}{" "}
+                  {segmentResult.unmatched.length === 1 ? "item" : "items"} not matched
+                </Text>
+                <Text style={styles.applyCardSub}>Count these manually</Text>
+              </View>
+            </View>
+            {segmentResult.unmatched.map((name, i) => (
+              <Text key={i} style={[styles.applyCardSub, { paddingLeft: 4 }]}>
+                • {name}
+              </Text>
+            ))}
+          </View>
+        )}
+
+        {segmentResult && segmentResult.error && (
+          <View style={[styles.applyCard, { borderColor: "#EF4444" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={[styles.applyIconWrap, { backgroundColor: "#FEE2E2" }]}>
+                <Feather name="alert-circle" size={18} color="#DC2626" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>
+                  Could not apply counts
+                </Text>
+                <Text style={[styles.applyCardSub, { color: "#B91C1C" }]}>
+                  {segmentResult.error}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
         {applying && autoApplyAttempted.current && (
           <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
             <View style={styles.applyCardHeader}>
