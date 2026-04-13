@@ -380,19 +380,29 @@ export default function CountScreen() {
               <Text style={styles.headerSub} numberOfLines={1}>{sessionName}</Text>
             ) : null}
           </View>
-          <Pressable
-            style={({ pressed }) => [styles.syncBtn, pressed && { opacity: 0.65 }]}
-            onPress={handleSync}
-            disabled={isSyncing}
-            hitSlop={8}
-            testID="sync-btn"
-          >
-            {isSyncing ? (
-              <ActivityIndicator size={14} color="#fff" />
-            ) : (
-              <Text style={styles.syncBtnText}>Save</Text>
-            )}
-          </Pressable>
+          <View style={styles.headerRight}>
+            <Pressable
+              style={({ pressed }) => [styles.headerCameraBtn, { opacity: pressed ? 0.65 : 1 }]}
+              onPress={handleScanSegment}
+              hitSlop={8}
+              testID="header-scan-btn"
+            >
+              <Feather name="camera" size={20} color="#D97706" />
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.syncBtn, pressed && { opacity: 0.65 }]}
+              onPress={handleSync}
+              disabled={isSyncing}
+              hitSlop={8}
+              testID="sync-btn"
+            >
+              {isSyncing ? (
+                <ActivityIndicator size={14} color="#fff" />
+              ) : (
+                <Text style={styles.syncBtnText}>Save</Text>
+              )}
+            </Pressable>
+          </View>
         </View>
 
         {!isLoading && !error && totalItems > 0 && (
@@ -766,6 +776,19 @@ const styles = StyleSheet.create({
     color: "#fff",
   },
 
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  headerCameraBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(217,119,6,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   syncBtn: {
     width: 52,
     height: 32,
