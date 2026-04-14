@@ -10,7 +10,7 @@ export interface DashboardData {
 }
 
 export function useDashboard() {
-  const { getToken } = useAuth();
+  const { getToken, updateName } = useAuth();
   const { backendUrl, selectedLocationId } = useScan();
   const [data, setData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -30,6 +30,9 @@ export function useDashboard() {
       if (res.ok) {
         const json = (await res.json()) as DashboardData;
         setData(json);
+        if (json.userName) {
+          updateName(json.userName);
+        }
       } else {
         setError("Could not load dashboard.");
       }
@@ -38,7 +41,7 @@ export function useDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }, [getToken, backendUrl, selectedLocationId]);
+  }, [getToken, backendUrl, selectedLocationId, updateName]);
 
   useFocusEffect(
     useCallback(() => {

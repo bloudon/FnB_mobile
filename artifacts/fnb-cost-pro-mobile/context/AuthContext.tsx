@@ -27,6 +27,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   getToken: () => Promise<string | null>;
+  updateName: (name: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -52,6 +53,38 @@ async function secureDelete(key: string): Promise<void> {
     return;
   }
   await SecureStore.deleteItemAsync(key);
+}
+
+function decodeJwtName(token: string): string | undefined {
+  try {
+    const payloadB64 = token.split(".")[1];
+    if (!payloadB64) return undefined;
+    const padded = payloadB64 + "==".slice((payloadB64.length % 4) || 4);
+    const json = JSON.parse(atob(padded)) as Record<string, unknown>;
+    const candidate =
+      (typeof json.name === "string" && json.name) ||
+      (typeof json.given_name === "string" && json.given_name) ||
+      (typeof json.display_name === "string" && json.display_name) ||
+      (typeof json.displayName === "string" && json.displayName);
+    return candidate || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractName(data: Record<string, unknown>, token: string): string | undefined {
+  const user = data.user as Record<string, unknown> | undefined;
+  return (
+    (typeof data.name === "string" && data.name) ||
+    (typeof data.displayName === "string" && data.displayName) ||
+    (typeof data.display_name === "string" && data.display_name) ||
+    (typeof data.first_name === "string" && data.first_name) ||
+    (typeof data.firstName === "string" && data.firstName) ||
+    (typeof user?.name === "string" && user.name) ||
+    (typeof user?.displayName === "string" && (user.displayName as string)) ||
+    decodeJwtName(token) ||
+    undefined
+  );
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -114,11 +147,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("No auth token received from server.");
     }
 
+    const nested = data.user as Record<string, unknown> | undefined;
+
     const authUser: AuthUser = {
-      email: typeof data.email === "string" ? data.email : email,
-      name: typeof data.name === "string" ? data.name : undefined,
-      userId: typeof data.userId === "string" ? data.userId : undefined,
-      companyId: typeof data.companyId === "string" ? data.companyId : undefined,
+      email:
+        (typeof data.email === "string" && data.email) ||
+        (typeof nested?.email === "string" && nested.email) ||
+        email,
+      name: extractName(data, authToken),
+      userId:
+        (typeof data.userId === "string" ? data.userId : undefined) ??
+        (typeof data.id === "string" ? data.id : undefined) ??
+        (typeof nested?.id === "string" ? nested.id : undefined) ??
+        (typeof nested?.userId === "string" ? nested.userId : undefined),
+      companyId:
+        (typeof data.companyId === "string" ? data.companyId : undefined) ??
+        (typeof nested?.companyId === "string" ? nested.companyId : undefined),
     };
 
     await Promise.all([
@@ -128,6 +172,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setToken(authToken);
     setUser(authUser);
+  }, []);
+
+  const updateName = useCallback(async (name: string) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      if (prev.name === name) return prev;
+      const updated = { ...prev, name };
+      secureSet(USER_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
   }, []);
 
   const logout = useCallback(async () => {
@@ -162,7 +216,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout, getToken }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, logout, getToken, updateName }}>
       {children}
     </AuthContext.Provider>
   );

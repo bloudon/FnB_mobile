@@ -19,6 +19,16 @@ import { useScan } from "@/context/ScanContext";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
 
+function initials(name?: string | null, email?: string | null): string {
+  if (name?.trim()) {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return parts[0][0].toUpperCase();
+  }
+  if (email?.trim()) return email[0].toUpperCase();
+  return "?";
+}
+
 const logo = require("../../assets/images/fnb-logo.png");
 
 function greeting(name?: string | null): string {
@@ -112,11 +122,13 @@ export default function HomeScreen() {
         <View style={styles.headerRow}>
           <Image source={logo} style={styles.logo} resizeMode="contain" />
           <Pressable
-            style={styles.settingsBtn}
+            style={styles.avatarBtn}
             onPress={handleSettings}
             testID="settings-button"
           >
-            <Feather name="settings" size={22} color="rgba(255,255,255,0.8)" />
+            <Text style={styles.avatarText}>
+              {initials(dashboard?.userName ?? user?.name, user?.email)}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -214,13 +226,22 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   logo: { width: 160, height: 52 },
-  settingsBtn: {
+  avatarBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "#1B4332",
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  avatarText: {
+    fontSize: 15,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
+    letterSpacing: 0.5,
   },
   scroll: { flex: 1 },
   scrollContent: { padding: 16, gap: 14 },
