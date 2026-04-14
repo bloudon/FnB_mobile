@@ -19,6 +19,24 @@ import { useColors } from "@/hooks/useColors";
 const DEFAULT_URL = "https://app.fnbcostpro.com";
 const DEBOUNCE_MS = 600;
 
+function initials(name?: string | null, email?: string | null): string {
+  if (name?.trim()) {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return parts[0][0].toUpperCase();
+  }
+  if (email?.trim()) return email[0].toUpperCase();
+  return "?";
+}
+
+function formatRole(role?: string | null): string | null {
+  if (!role) return null;
+  return role
+    .split(/[_\s]+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+}
+
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -220,32 +238,32 @@ export default function SettingsScreen() {
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          {user?.name ? (
-            <View style={[styles.infoRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
-              <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>
-                Name
-              </Text>
-              <Text
-                style={[styles.infoValue, { color: colors.foreground }]}
-                numberOfLines={1}
-              >
-                {user.name}
+          {/* Avatar header */}
+          <View style={[styles.avatarHeader, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarInitials}>
+                {initials(user?.name, user?.email)}
               </Text>
             </View>
-          ) : null}
-          {user ? (
-            <View style={[styles.infoRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
-              <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>
-                Signed in as
+            <View style={styles.avatarInfo}>
+              {user?.name ? (
+                <Text style={[styles.avatarName, { color: colors.foreground }]} numberOfLines={1}>
+                  {user.name}
+                </Text>
+              ) : null}
+              <Text style={[styles.avatarEmail, { color: colors.mutedForeground }]} numberOfLines={1}>
+                {user?.email ?? ""}
               </Text>
-              <Text
-                style={[styles.infoValue, { color: colors.foreground }]}
-                numberOfLines={1}
-              >
-                {user.email}
-              </Text>
+              {formatRole(user?.role) ? (
+                <View style={[styles.rolePill, { backgroundColor: colors.secondary }]}>
+                  <Text style={[styles.rolePillText, { color: colors.primary }]}>
+                    {formatRole(user?.role)}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
+          </View>
+
           <Pressable
             style={({ pressed }) => [
               styles.logoutRow,
@@ -371,6 +389,55 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     textAlign: "right",
     flex: 1,
+  },
+  avatarHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingBottom: 14,
+    marginBottom: 2,
+  },
+  avatarCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "#1B4332",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  avatarInitials: {
+    fontSize: 20,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
+    letterSpacing: 0.5,
+  },
+  avatarInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  avatarName: {
+    fontSize: 16,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  avatarEmail: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  rolePill: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+    marginTop: 2,
+  },
+  rolePillText: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.2,
   },
   logoutRow: {
     flexDirection: "row",

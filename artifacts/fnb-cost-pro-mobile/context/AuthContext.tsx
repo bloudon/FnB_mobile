@@ -18,6 +18,7 @@ export interface AuthUser {
   name?: string;
   userId?: string;
   companyId?: string;
+  role?: string;
 }
 
 interface AuthContextValue {
@@ -163,6 +164,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       companyId:
         (typeof data.companyId === "string" ? data.companyId : undefined) ??
         (typeof nested?.companyId === "string" ? nested.companyId : undefined),
+      role:
+        (typeof data.role === "string" ? data.role : undefined) ??
+        (typeof nested?.role === "string" ? nested.role : undefined),
     };
 
     await Promise.all([
