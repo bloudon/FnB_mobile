@@ -23,7 +23,7 @@ export default function ItemDetailScreen() {
     setSelectedItemId,
     setSelectedItemName,
     setSelectedItemCurrentCount,
-    setSelectedItemIsTareWeight,
+    setSelectedItemIsCatchWeight,
     setScanCategoryId,
     setScanLocationId,
     lastAppliedItemId,
@@ -60,7 +60,7 @@ export default function ItemDetailScreen() {
     isTareWeightCategory?: string;
   }>();
 
-  const isTareWeight = isTareWeightCategory === "true";
+  const isCatchWeight = isTareWeightCategory === "true";
 
   const { saveCount, flushAll } = useUpdateItemCount(sessionId ?? "");
   const inputRef = useRef<TextInput>(null);
@@ -133,10 +133,10 @@ export default function ItemDetailScreen() {
     setSelectedItemId(itemId ?? null);
     setSelectedItemName(itemName ?? null);
     setSelectedItemCurrentCount(localCount);
-    setSelectedItemIsTareWeight(isTareWeight);
+    setSelectedItemIsCatchWeight(isCatchWeight);
     setScanCategoryId(null);
     setScanLocationId(null);
-    if (isTareWeight) {
+    if (isCatchWeight) {
       clearCatchWeightEntries();
     }
     router.push("/camera");
@@ -176,9 +176,9 @@ export default function ItemDetailScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.metaRow}>
-          {isTareWeight ? (
+          {isCatchWeight ? (
             <View style={[styles.metaBadge, { backgroundColor: "#FEF3C7", borderColor: "#FCD34D" }]}>
-              <Text style={[styles.metaBadgeText, { color: "#92400E" }]}>⚖ Scale Entry</Text>
+              <Text style={[styles.metaBadgeText, { color: "#92400E" }]}>⚖ Catch Weight</Text>
             </View>
           ) : null}
           {unit ? (
@@ -212,7 +212,7 @@ export default function ItemDetailScreen() {
           </View>
         )}
 
-        {isTareWeight ? (
+        {isCatchWeight ? (
           <View
             style={[
               styles.countCard,
@@ -226,7 +226,7 @@ export default function ItemDetailScreen() {
                   Net Weight {unit ? `(${unit})` : "(lb)"}
                 </Text>
                 <Text style={styles.tareInstruction}>
-                  Zero scale with tare button, then enter net reading.
+                  Place case on scale. Enter net weight from the label.
                 </Text>
               </View>
             </View>

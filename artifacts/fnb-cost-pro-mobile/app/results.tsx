@@ -36,7 +36,7 @@ type SegmentLine = {
   id: string;
   name: string;
   currentCount: number;
-  isTareWeightCategory?: boolean;
+  isCatchWeightCategory?: boolean;
 };
 
 type SegmentPendingMatch = {
@@ -44,7 +44,7 @@ type SegmentPendingMatch = {
   name: string;
   scanQty: number;
   currentCount: number;
-  isTareWeightCategory?: boolean;
+  isCatchWeightCategory?: boolean;
 };
 
 type SegmentApplyResult = {
@@ -177,7 +177,7 @@ function extractLines(json: unknown): SegmentLine[] {
         id: String(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id ?? ""),
         name: String(raw.name ?? "").trim(),
         currentCount,
-        isTareWeightCategory: !!(raw.isTareWeightCategory ?? raw.is_tare_weight_category),
+        isCatchWeightCategory: !!(raw.isCatchWeightCategory ?? raw.is_catch_weight_category),
       };
     })
     .filter((l) => l.id && l.name);
@@ -228,7 +228,7 @@ export default function ResultsScreen() {
     selectedItemName,
     setSelectedItemName,
     selectedItemCurrentCount,
-    selectedItemIsTareWeight,
+    selectedItemIsCatchWeight,
     selectedSessionId,
     backendUrl,
     scanCategoryId,
@@ -238,7 +238,7 @@ export default function ResultsScreen() {
     addCatchWeightEntry,
     removeCatchWeightEntry,
     clearCatchWeightEntries,
-    setSelectedItemIsTareWeight,
+    setSelectedItemIsCatchWeight,
   } = useScan();
 
   const [applying, setApplying] = useState(false);
@@ -266,7 +266,7 @@ export default function ResultsScreen() {
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const isCatchWeightItem = !!(selectedItemId && selectedItemIsTareWeight && selectedSessionId);
+  const isCatchWeightItem = !!(selectedItemId && selectedItemIsCatchWeight && selectedSessionId);
 
   const isSegmentScan =
     !selectedItemId &&
@@ -307,7 +307,7 @@ export default function ResultsScreen() {
             name: line.name,
             scanQty: scanItem.qty,
             currentCount: line.currentCount,
-            isTareWeightCategory: line.isTareWeightCategory,
+            isCatchWeightCategory: line.isCatchWeightCategory,
           });
         } else {
           unmatched.push(scanItem.name);
@@ -421,7 +421,7 @@ export default function ResultsScreen() {
         setApplied(true);
         setSelectedItemId(null);
         setSelectedItemName(null);
-        setSelectedItemIsTareWeight(false);
+        setSelectedItemIsCatchWeight(false);
         setTimeout(() => {
           router.back();
           setTimeout(() => router.back(), 320);
@@ -445,7 +445,7 @@ export default function ResultsScreen() {
     setLastApplied,
     setSelectedItemId,
     setSelectedItemName,
-    setSelectedItemIsTareWeight,
+    setSelectedItemIsCatchWeight,
   ]);
 
   const handleScanAnotherCase = () => {
@@ -459,7 +459,7 @@ export default function ResultsScreen() {
       handleScanAnotherCase();
       return;
     }
-    setSelectedItemIsTareWeight(false);
+    setSelectedItemIsCatchWeight(false);
     setLastResult(null);
     router.replace("/camera");
   };
@@ -468,7 +468,7 @@ export default function ResultsScreen() {
     setLastResult(null);
     setSelectedItemId(null);
     setSelectedItemName(null);
-    setSelectedItemIsTareWeight(false);
+    setSelectedItemIsCatchWeight(false);
     clearCatchWeightEntries();
     router.replace("/");
   };
@@ -661,11 +661,11 @@ export default function ResultsScreen() {
                     style={[
                       styles.reviewRow,
                       i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
-                      match.isTareWeightCategory && { backgroundColor: "#FFFBEB" },
+                      match.isCatchWeightCategory && { backgroundColor: "#FFFBEB" },
                     ]}
                   >
                     <View style={[{ flex: 2 }, styles.reviewNameCell]}>
-                      {match.isTareWeightCategory ? (
+                      {match.isCatchWeightCategory ? (
                         <Text style={styles.reviewTareBadge}>⚖</Text>
                       ) : null}
                       <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>

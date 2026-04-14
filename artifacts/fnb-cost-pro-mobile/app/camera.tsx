@@ -24,7 +24,7 @@ const MAX_FRAMES = 5;
 export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { backendUrl, setLastResult, selectedSessionId, setSelectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, selectedItemIsTareWeight, setSelectedItemIsTareWeight, scanCategoryId, scanLocationId } = useScan();
+  const { backendUrl, setLastResult, selectedSessionId, setSelectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, selectedItemIsCatchWeight, setSelectedItemIsCatchWeight, scanCategoryId, scanLocationId } = useScan();
   const { getToken, logout } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
@@ -32,7 +32,7 @@ export default function CameraScreen() {
   const [frames, setFrames] = useState<string[]>([]);
   const cameraRef = useRef<CameraView>(null);
 
-  const isCatchWeight = !!(selectedItemId && selectedItemIsTareWeight);
+  const isCatchWeight = !!(selectedItemId && selectedItemIsCatchWeight);
   const effectiveMax = isCatchWeight ? 1 : MAX_FRAMES;
   const frameCount = frames.length;
   const atMax = frameCount >= effectiveMax;
@@ -43,10 +43,10 @@ export default function CameraScreen() {
       if (!sweepInitiated.current) {
         setSelectedItemId(null);
         setSelectedItemName(null);
-        setSelectedItemIsTareWeight(false);
+        setSelectedItemIsCatchWeight(false);
       }
     };
-  }, [setSelectedItemId, setSelectedItemName, setSelectedItemIsTareWeight]);
+  }, [setSelectedItemId, setSelectedItemName, setSelectedItemIsCatchWeight]);
 
   useEffect(() => {
     if (selectedSessionId) return;

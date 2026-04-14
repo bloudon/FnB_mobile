@@ -38,7 +38,7 @@ export const categories = pgTable("categories", {
     .notNull()
     .references(() => companies.id),
   name: text("name").notNull(),
-  isTareWeightCategory: boolean("is_tare_weight_category").notNull().default(false),
+  isCatchWeightCategory: boolean("is_catch_weight_category").notNull().default(false),
 });
 
 export const locations = pgTable("locations", {

@@ -207,7 +207,7 @@ export default function CountScreen() {
           sessionName: sessionName ?? "",
           groupType: groupType ?? "",
           groupName: groupName ?? "",
-          isTareWeightCategory: item.isTareWeightCategory ? "true" : "false",
+          isTareWeightCategory: item.isCatchWeightCategory ? "true" : "false",
         },
       });
     },

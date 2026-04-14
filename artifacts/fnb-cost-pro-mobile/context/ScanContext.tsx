@@ -28,8 +28,8 @@ interface ScanContextValue {
   setSelectedItemName: (name: string | null) => void;
   selectedItemCurrentCount: number | null;
   setSelectedItemCurrentCount: (count: number | null) => void;
-  selectedItemIsTareWeight: boolean;
-  setSelectedItemIsTareWeight: (v: boolean) => void;
+  selectedItemIsCatchWeight: boolean;
+  setSelectedItemIsCatchWeight: (v: boolean) => void;
   scanCategoryId: string | null;
   setScanCategoryId: (id: string | null) => void;
   scanLocationId: string | null;
@@ -53,7 +53,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemName, setSelectedItemName] = useState<string | null>(null);
   const [selectedItemCurrentCount, setSelectedItemCurrentCount] = useState<number | null>(null);
-  const [selectedItemIsTareWeight, setSelectedItemIsTareWeight] = useState(false);
+  const [selectedItemIsCatchWeight, setSelectedItemIsCatchWeight] = useState(false);
   const [scanCategoryId, setScanCategoryId] = useState<string | null>(null);
   const [scanLocationId, setScanLocationId] = useState<string | null>(null);
   const [lastAppliedItemId, setLastAppliedItemId] = useState<string | null>(null);
@@ -142,8 +142,8 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         setSelectedItemName,
         selectedItemCurrentCount,
         setSelectedItemCurrentCount,
-        selectedItemIsTareWeight,
-        setSelectedItemIsTareWeight,
+        selectedItemIsCatchWeight,
+        setSelectedItemIsCatchWeight,
         scanCategoryId,
         setScanCategoryId,
         scanLocationId,
