@@ -44,7 +44,7 @@ export default function ItemDetailScreen() {
     sessionName,
     groupType,
     groupName,
-    isTareWeightCategory,
+    isCatchWeightCategory,
   } = useLocalSearchParams<{
     sessionId: string;
     itemId: string;
@@ -57,10 +57,10 @@ export default function ItemDetailScreen() {
     sessionName?: string;
     groupType?: string;
     groupName?: string;
-    isTareWeightCategory?: string;
+    isCatchWeightCategory?: string;
   }>();
 
-  const isCatchWeight = isTareWeightCategory === "true";
+  const isCatchWeight = isCatchWeightCategory === "true";
 
   const { saveCount, flushAll } = useUpdateItemCount(sessionId ?? "");
   const inputRef = useRef<TextInput>(null);
@@ -219,13 +219,13 @@ export default function ItemDetailScreen() {
               { backgroundColor: "#FFFBEB", borderColor: isCounted ? "#22C55E" : "#FCD34D" },
             ]}
           >
-            <View style={styles.tareHeader}>
-              <Text style={[styles.tareHeaderEmoji]}>⚖</Text>
+            <View style={styles.cwHeader}>
+              <Text style={[styles.cwHeaderEmoji]}>⚖</Text>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.countCardLabel, { color: "#92400E" }]}>
                   Net Weight {unit ? `(${unit})` : "(lb)"}
                 </Text>
-                <Text style={styles.tareInstruction}>
+                <Text style={styles.cwInstruction}>
                   Place case on scale. Enter net weight from the label.
                 </Text>
               </View>
@@ -234,7 +234,7 @@ export default function ItemDetailScreen() {
             <TextInput
               ref={inputRef}
               style={[
-                styles.tareInput,
+                styles.cwInput,
                 {
                   color: isCounted ? "#1B4332" : "#92400E",
                   borderColor: isCounted ? "#22C55E" : "#FCD34D",
@@ -459,24 +459,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 20,
   },
-  tareHeader: {
+  cwHeader: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
     alignSelf: "stretch",
   },
-  tareHeaderEmoji: {
+  cwHeaderEmoji: {
     fontSize: 28,
     lineHeight: 36,
   },
-  tareInstruction: {
+  cwInstruction: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     color: "#92400E",
     lineHeight: 18,
     marginTop: 2,
   },
-  tareInput: {
+  cwInput: {
     width: "100%",
     height: 88,
     borderRadius: 14,

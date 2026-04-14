@@ -666,7 +666,7 @@ export default function ResultsScreen() {
                   >
                     <View style={[{ flex: 2 }, styles.reviewNameCell]}>
                       {match.isCatchWeightCategory ? (
-                        <Text style={styles.reviewTareBadge}>⚖</Text>
+                        <Text style={styles.reviewCatchWeightBadge}>⚖</Text>
                       ) : null}
                       <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>
                     </View>
@@ -1293,7 +1293,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  reviewTareBadge: {
+  reviewCatchWeightBadge: {
     fontSize: 12,
   },
   reviewCell: {

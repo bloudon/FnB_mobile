@@ -59,7 +59,7 @@ function normalizeItem(raw: Record<string, unknown>): InventoryItem {
     locationName: strOrNull(raw.locationName ?? raw.location_name ?? raw.location),
     currentCount: num(raw.currentCount ?? raw.current_count ?? raw.count ?? raw.quantity),
     expectedCount: numOrNull(raw.expectedCount ?? raw.expected_count ?? raw.expected),
-    isCatchWeightCategory: !!(raw.isCatchWeightCategory ?? raw.is_catch_weight_category),
+    isCatchWeightCategory: !!(raw.isCatchWeightCategory ?? raw.is_catch_weight_category ?? raw.isTareWeightCategory ?? raw.is_tare_weight_category),
   };
 }
 
