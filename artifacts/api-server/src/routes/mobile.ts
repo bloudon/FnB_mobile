@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import jwt from "jsonwebtoken";
+import multer from "multer";
+import OpenAI from "openai";
 import { db } from "@workspace/db";
 import {
   sessions,
@@ -11,6 +13,14 @@ import {
 import { eq, and, sql, isNull, desc, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { z } from "zod";
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { files: 5, fileSize: 20 * 1024 * 1024 } });
+
+function buildOpenAIClient(): OpenAI {
+  const baseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY ?? "placeholder";
+  return new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });
+}
 
 const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret-change-in-prod";
 
@@ -439,5 +449,129 @@ router.post("/sessions/:sessionId/complete", requireAuth, async (req, res) => {
 
   res.json(updated);
 });
+
+const GENERAL_SWEEP_SYSTEM_PROMPT = `You are an expert inventory counter for a restaurant or food-service operation.
+You will receive one or more photos of a shelf, walk-in cooler, or storage area.
+Identify every distinct product visible. For each product, estimate the total quantity across all images.
+Respond ONLY with valid JSON in this exact shape — no markdown, no explanation:
+{
+  "items": [
+    { "name": "<product name>", "qty": <number>, "unit": "<cases|bottles|bags|cans|lbs|each|etc>", "confidence": "<high|medium|low>" }
+  ],
+  "frameCount": <number of images analysed>,
+  "notes": ["<any important observation>"]
+}
+Rules:
+- Merge the same product across multiple frames; do not double-count.
+- Use the most specific product name visible on the label (e.g. "Sysco Canola Oil 1gal" not just "Oil").
+- For confidence: high = label clearly visible, medium = partially obscured, low = estimated from shape/colour.
+- If a product appears in multiple frames at different levels, average or sum as appropriate.
+- Respond only with the JSON object — no markdown fences.`;
+
+const CATCH_WEIGHT_SYSTEM_PROMPT = `You are a precision label-reading assistant for a restaurant inventory system.
+You will receive one or more photos of thermal weight labels on protein (meat, seafood, poultry) packages.
+Your ONLY job is to extract the NET weight of the package from the label.
+
+Priority order for reading weight:
+1. GS1-128 barcode: if a barcode is visible, look for digits following the Application Identifier (AI) prefix 310x (e.g. 3102, 3103, 3105). The digits after the prefix encode the weight — e.g. "3102 001250" means 12.50 lb (the last N digits are decimal). Use this as the most reliable source.
+2. Printed text: look for fields labelled "Net Wt", "Net Weight", "Lbs", "Total Weight", "NW", or similar. Extract the numeric value.
+3. Do NOT use gross weight, tare weight, or shipping weight.
+
+Respond ONLY with valid JSON in this exact shape — no markdown, no explanation:
+{
+  "netWeight": <number or null>,
+  "unit": "lb",
+  "confidence": "<high|low|none>"
+}
+
+Confidence levels:
+- "high": you read the value clearly from barcode AI 310x or a clearly printed label field.
+- "low": value was partially obscured, inferred, or you are not fully certain.
+- "none": you cannot determine a net weight — set netWeight to null.
+
+If multiple images show the same label, use the clearest reading.
+Respond only with the JSON object — no markdown fences.`;
+
+router.post(
+  "/sweep-scan",
+  requireAuth,
+  upload.array("image", 5),
+  async (req, res) => {
+    const files = req.files as Express.Multer.File[] | undefined;
+    if (!files || files.length === 0) {
+      res.status(400).json({ error: "At least one image is required." });
+      return;
+    }
+
+    const mode: string = typeof req.body?.mode === "string" ? req.body.mode : "sweep";
+    const isCatchWeight = mode === "catchWeight";
+
+    const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = files.map((file) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
+        detail: "high" as const,
+      },
+    }));
+
+    const systemPrompt = isCatchWeight ? CATCH_WEIGHT_SYSTEM_PROMPT : GENERAL_SWEEP_SYSTEM_PROMPT;
+    const userText = isCatchWeight
+      ? `Please read the net weight from ${files.length === 1 ? "this label" : "these labels"}.`
+      : `Please identify and count all inventory items visible across these ${files.length} image(s).`;
+
+    const openai = buildOpenAIClient();
+
+    let rawContent: string;
+    try {
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        max_tokens: 2048,
+        messages: [
+          { role: "system", content: systemPrompt },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: userText },
+              ...imageMessages,
+            ],
+          },
+        ],
+      });
+      rawContent = completion.choices[0]?.message?.content ?? "";
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "GPT-4o request failed";
+      res.status(502).json({ error: message });
+      return;
+    }
+
+    const jsonStr = rawContent.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonStr);
+    } catch {
+      res.status(200).json({ raw: rawContent, parseError: "Could not parse GPT response as JSON" });
+      return;
+    }
+
+    if (isCatchWeight) {
+      const obj = parsed as Record<string, unknown>;
+      res.json({
+        mode: "catchWeight",
+        netWeight: obj["netWeight"] ?? null,
+        unit: obj["unit"] ?? "lb",
+        confidence: obj["confidence"] ?? "none",
+      });
+    } else {
+      const obj = parsed as Record<string, unknown>;
+      res.json({
+        mode: "sweep",
+        items: obj["items"] ?? [],
+        frameCount: files.length,
+        notes: obj["notes"] ?? [],
+      });
+    }
+  }
+);
 
 export default router;
