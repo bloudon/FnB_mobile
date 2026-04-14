@@ -6,6 +6,7 @@ import {
   numeric,
   timestamp,
   uniqueIndex,
+  boolean,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -37,6 +38,7 @@ export const categories = pgTable("categories", {
     .notNull()
     .references(() => companies.id),
   name: text("name").notNull(),
+  isTareWeightCategory: boolean("is_tare_weight_category").notNull().default(false),
 });
 
 export const locations = pgTable("locations", {

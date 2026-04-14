@@ -36,6 +36,7 @@ type SegmentLine = {
   id: string;
   name: string;
   currentCount: number;
+  isTareWeightCategory?: boolean;
 };
 
 type SegmentPendingMatch = {
@@ -43,6 +44,7 @@ type SegmentPendingMatch = {
   name: string;
   scanQty: number;
   currentCount: number;
+  isTareWeightCategory?: boolean;
 };
 
 type SegmentApplyResult = {
@@ -175,6 +177,7 @@ function extractLines(json: unknown): SegmentLine[] {
         id: String(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id ?? ""),
         name: String(raw.name ?? "").trim(),
         currentCount,
+        isTareWeightCategory: !!(raw.isTareWeightCategory ?? raw.is_tare_weight_category),
       };
     })
     .filter((l) => l.id && l.name);
@@ -273,6 +276,7 @@ export default function ResultsScreen() {
             name: line.name,
             scanQty: scanItem.qty,
             currentCount: line.currentCount,
+            isTareWeightCategory: line.isTareWeightCategory,
           });
         } else {
           unmatched.push(scanItem.name);
@@ -548,9 +552,15 @@ export default function ResultsScreen() {
                     style={[
                       styles.reviewRow,
                       i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
+                      match.isTareWeightCategory && { backgroundColor: "#FFFBEB" },
                     ]}
                   >
-                    <Text style={[styles.reviewCell, { flex: 2 }]} numberOfLines={1}>{match.name}</Text>
+                    <View style={[{ flex: 2 }, styles.reviewNameCell]}>
+                      {match.isTareWeightCategory ? (
+                        <Text style={styles.reviewTareBadge}>⚖</Text>
+                      ) : null}
+                      <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>
+                    </View>
                     <Text style={styles.reviewCell}>{match.currentCount}</Text>
                     <Text style={styles.reviewCell}>+{match.scanQty}</Text>
                     <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalQty}</Text>
@@ -1086,6 +1096,14 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     gap: 6,
     backgroundColor: "#FFFBEB",
+  },
+  reviewNameCell: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  reviewTareBadge: {
+    fontSize: 12,
   },
   reviewCell: {
     flex: 1,

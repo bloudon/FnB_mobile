@@ -13,6 +13,7 @@ export interface InventoryItem {
   locationName: string | null;
   currentCount: number;
   expectedCount: number | null;
+  isTareWeightCategory: boolean;
 }
 
 export interface InventorySection {
@@ -58,6 +59,7 @@ function normalizeItem(raw: Record<string, unknown>): InventoryItem {
     locationName: strOrNull(raw.locationName ?? raw.location_name ?? raw.location),
     currentCount: num(raw.currentCount ?? raw.current_count ?? raw.count ?? raw.quantity),
     expectedCount: numOrNull(raw.expectedCount ?? raw.expected_count ?? raw.expected),
+    isTareWeightCategory: !!(raw.isTareWeightCategory ?? raw.is_tare_weight_category),
   };
 }
 

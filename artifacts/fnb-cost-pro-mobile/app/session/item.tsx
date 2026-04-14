@@ -42,6 +42,7 @@ export default function ItemDetailScreen() {
     sessionName,
     groupType,
     groupName,
+    isTareWeightCategory,
   } = useLocalSearchParams<{
     sessionId: string;
     itemId: string;
@@ -54,7 +55,10 @@ export default function ItemDetailScreen() {
     sessionName?: string;
     groupType?: string;
     groupName?: string;
+    isTareWeightCategory?: string;
   }>();
+
+  const isTareWeight = isTareWeightCategory === "true";
 
   const { saveCount, flushAll } = useUpdateItemCount(sessionId ?? "");
   const inputRef = useRef<TextInput>(null);
@@ -166,6 +170,11 @@ export default function ItemDetailScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.metaRow}>
+          {isTareWeight ? (
+            <View style={[styles.metaBadge, { backgroundColor: "#FEF3C7", borderColor: "#FCD34D" }]}>
+              <Text style={[styles.metaBadgeText, { color: "#92400E" }]}>⚖ Scale Entry</Text>
+            </View>
+          ) : null}
           {unit ? (
             <View style={[styles.metaBadge, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
               <Feather name="package" size={12} color={colors.mutedForeground} />
@@ -197,43 +206,33 @@ export default function ItemDetailScreen() {
           </View>
         )}
 
-        <View
-          style={[
-            styles.countCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: isCounted ? "#22C55E" : colors.border,
-            },
-          ]}
-        >
-          <Text style={[styles.countCardLabel, { color: colors.mutedForeground }]}>
-            Current count
-          </Text>
-
-          <View style={styles.countRow}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.controlBtn,
-                { backgroundColor: colors.secondary, borderColor: colors.border },
-                localCount === 0 && { opacity: 0.3 },
-                pressed && { opacity: 0.55 },
-              ]}
-              onPress={handleDecrement}
-              disabled={localCount === 0}
-              hitSlop={8}
-              testID="decrement-btn"
-            >
-              <Feather name="minus" size={28} color={colors.foreground} />
-            </Pressable>
+        {isTareWeight ? (
+          <View
+            style={[
+              styles.countCard,
+              { backgroundColor: "#FFFBEB", borderColor: isCounted ? "#22C55E" : "#FCD34D" },
+            ]}
+          >
+            <View style={styles.tareHeader}>
+              <Text style={[styles.tareHeaderEmoji]}>⚖</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.countCardLabel, { color: "#92400E" }]}>
+                  Net Weight {unit ? `(${unit})` : "(lb)"}
+                </Text>
+                <Text style={styles.tareInstruction}>
+                  Zero scale with tare button, then enter net reading.
+                </Text>
+              </View>
+            </View>
 
             <TextInput
               ref={inputRef}
               style={[
-                styles.countInput,
+                styles.tareInput,
                 {
-                  color: isCounted ? "#1B4332" : colors.foreground,
-                  borderColor: isCounted ? "#22C55E" : colors.border,
-                  backgroundColor: isCounted ? "#F0FDF4" : colors.background,
+                  color: isCounted ? "#1B4332" : "#92400E",
+                  borderColor: isCounted ? "#22C55E" : "#FCD34D",
+                  backgroundColor: isCounted ? "#F0FDF4" : "#FEF9C3",
                 },
               ]}
               value={inputVal}
@@ -244,30 +243,85 @@ export default function ItemDetailScreen() {
               returnKeyType="done"
               selectTextOnFocus
               textAlign="center"
-              maxLength={8}
+              maxLength={10}
+              placeholder="0.00"
+              placeholderTextColor="#D97706"
               testID="count-input"
             />
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.controlBtn,
-                { backgroundColor: "#1B4332", borderColor: "#1B4332" },
-                pressed && { opacity: 0.75 },
-              ]}
-              onPress={handleIncrement}
-              hitSlop={8}
-              testID="increment-btn"
-            >
-              <Feather name="plus" size={28} color="#fff" />
-            </Pressable>
           </View>
-
-          {unit ? (
-            <Text style={[styles.unitHint, { color: colors.mutedForeground }]}>
-              {unit}
+        ) : (
+          <View
+            style={[
+              styles.countCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: isCounted ? "#22C55E" : colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.countCardLabel, { color: colors.mutedForeground }]}>
+              Current count
             </Text>
-          ) : null}
-        </View>
+
+            <View style={styles.countRow}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.controlBtn,
+                  { backgroundColor: colors.secondary, borderColor: colors.border },
+                  localCount === 0 && { opacity: 0.3 },
+                  pressed && { opacity: 0.55 },
+                ]}
+                onPress={handleDecrement}
+                disabled={localCount === 0}
+                hitSlop={8}
+                testID="decrement-btn"
+              >
+                <Feather name="minus" size={28} color={colors.foreground} />
+              </Pressable>
+
+              <TextInput
+                ref={inputRef}
+                style={[
+                  styles.countInput,
+                  {
+                    color: isCounted ? "#1B4332" : colors.foreground,
+                    borderColor: isCounted ? "#22C55E" : colors.border,
+                    backgroundColor: isCounted ? "#F0FDF4" : colors.background,
+                  },
+                ]}
+                value={inputVal}
+                onChangeText={setInputVal}
+                onBlur={handleInputBlur}
+                onSubmitEditing={handleInputSubmit}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                selectTextOnFocus
+                textAlign="center"
+                maxLength={8}
+                testID="count-input"
+              />
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.controlBtn,
+                  { backgroundColor: "#1B4332", borderColor: "#1B4332" },
+                  pressed && { opacity: 0.75 },
+                ]}
+                onPress={handleIncrement}
+                hitSlop={8}
+                testID="increment-btn"
+              >
+                <Feather name="plus" size={28} color="#fff" />
+              </Pressable>
+            </View>
+
+            {unit ? (
+              <Text style={[styles.unitHint, { color: colors.mutedForeground }]}>
+                {unit}
+              </Text>
+            ) : null}
+          </View>
+        )}
 
         <Pressable
           style={({ pressed }) => [
@@ -398,6 +452,34 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: "center",
     gap: 20,
+  },
+  tareHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    alignSelf: "stretch",
+  },
+  tareHeaderEmoji: {
+    fontSize: 28,
+    lineHeight: 36,
+  },
+  tareInstruction: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#92400E",
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  tareInput: {
+    width: "100%",
+    height: 88,
+    borderRadius: 14,
+    borderWidth: 2,
+    fontSize: 44,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    textAlign: "center",
+    paddingHorizontal: 8,
   },
   countCardLabel: {
     fontSize: 13,
