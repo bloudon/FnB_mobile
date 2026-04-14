@@ -386,11 +386,12 @@ paths:
     post:
       operationId: mobileSweepScan
       tags: [mobile]
-      summary: Submit shelf/invoice photos for GPT-4o analysis
+      summary: Submit shelf/label photos for GPT-4o analysis
       description: |
-        Accepts up to 5 image frames as multipart form data. The server sends them
-        to GPT-4o which identifies and counts inventory items. Optionally associates
-        the scan with an active inventory session.
+        Accepts up to 5 image frames as multipart form data. Pass `mode=sweep`
+        (default) for general shelf inventory counting or `mode=catchWeight` for
+        precision net-weight extraction from thermal protein labels. The server
+        routes to the appropriate GPT-4o prompt and returns a mode-tagged envelope.
       security:
         - bearerAuth: []
       requestBody:
@@ -400,30 +401,61 @@ paths:
             schema:
               type: object
               properties:
-                images[0]:
+                image:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  maxItems: 5
+                  description: Up to 5 image frames (field name "image" repeated)
+                mode:
                   type: string
-                  format: binary
-                images[1]:
-                  type: string
-                  format: binary
-                images[2]:
-                  type: string
-                  format: binary
-                images[3]:
-                  type: string
-                  format: binary
-                images[4]:
-                  type: string
-                  format: binary
+                  enum: [sweep, catchWeight]
+                  default: sweep
+                  description: |
+                    "sweep" — identify and count all visible inventory items (default).
+                    "catchWeight" — extract net weight from a thermal protein label.
                 sessionId:
                   type: string
                   format: uuid
                   description: Optional — links the scan to an active session
+                itemId:
+                  type: string
+                  format: uuid
+                  description: Optional — targets a specific inventory item
+                categoryId:
+                  type: string
+                  format: uuid
+                  description: Optional — scopes the sweep to a category segment
+                locationId:
+                  type: string
+                  format: uuid
+                  description: Optional — scopes the sweep to a location segment
       responses:
         "200":
           description: Scan results from GPT-4o analysis
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SweepScanResult"
+                  - $ref: "#/components/schemas/CatchWeightScanResult"
+                discriminator:
+                  propertyName: mode
+        "400":
+          description: No image provided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: GPT-4o upstream error
           content:
             application/json:
               schema:
@@ -452,6 +484,65 @@ components:
           type: string
       required:
         - error
+
+    SweepScanItem:
+      type: object
+      properties:
+        name:
+          type: string
+        qty:
+          type: number
+        unit:
+          type: string
+        confidence:
+          type: string
+          enum: [high, medium, low]
+      required:
+        - name
+        - qty
+
+    SweepScanResult:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [sweep]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SweepScanItem"
+        frameCount:
+          type: integer
+        notes:
+          type: array
+          items:
+            type: string
+      required:
+        - mode
+        - items
+        - frameCount
+
+    CatchWeightScanResult:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [catchWeight]
+        netWeight:
+          type: number
+          nullable: true
+          description: Net weight in pounds extracted from the label, or null if unreadable
+        unit:
+          type: string
+          enum: [lb]
+        confidence:
+          type: string
+          enum: [high, low, none]
+      required:
+        - mode
+        - netWeight
+        - unit
+        - confidence
 
     MobileLoginRequest:
       type: object

@@ -556,19 +556,31 @@ router.post(
 
     if (isCatchWeight) {
       const obj = parsed as Record<string, unknown>;
+      const rawWeight = obj["netWeight"];
+      const netWeight: number | null =
+        typeof rawWeight === "number" && isFinite(rawWeight) && rawWeight > 0
+          ? rawWeight
+          : null;
+      const rawConf = obj["confidence"];
+      const confidence: "high" | "low" | "none" =
+        rawConf === "high" || rawConf === "low" ? rawConf : "none";
       res.json({
         mode: "catchWeight",
-        netWeight: obj["netWeight"] ?? null,
-        unit: obj["unit"] ?? "lb",
-        confidence: obj["confidence"] ?? "none",
+        netWeight,
+        unit: "lb",
+        confidence,
       });
     } else {
       const obj = parsed as Record<string, unknown>;
+      const items = Array.isArray(obj["items"]) ? obj["items"] : [];
+      const notes = Array.isArray(obj["notes"])
+        ? (obj["notes"] as unknown[]).filter((n): n is string => typeof n === "string")
+        : [];
       res.json({
         mode: "sweep",
-        items: obj["items"] ?? [],
+        items,
         frameCount: files.length,
-        notes: obj["notes"] ?? [],
+        notes,
       });
     }
   }
