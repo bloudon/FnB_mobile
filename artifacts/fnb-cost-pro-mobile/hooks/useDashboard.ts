@@ -7,7 +7,6 @@ export interface DashboardData {
   businessName: string | null;
   locationName: string | null;
   userName: string | null;
-  recentScans: unknown[];
 }
 
 export function useDashboard() {

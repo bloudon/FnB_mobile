@@ -68,7 +68,6 @@ router.get("/dashboard", requireAuth, async (req, res) => {
     businessName: company?.name ?? null,
     locationName,
     userName: userRow?.name ?? null,
-    recentScans: [],
   });
 });
 
