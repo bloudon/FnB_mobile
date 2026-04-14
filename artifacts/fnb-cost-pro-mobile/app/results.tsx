@@ -194,6 +194,28 @@ function bestLineMatch(aiName: string, lines: SegmentLine[]): SegmentLine | null
   return null;
 }
 
+function parseCatchWeight(data: unknown): number | null {
+  if (data == null || typeof data !== "object") return null;
+  const obj = data as Record<string, unknown>;
+  const candidates = [obj["items"], obj["inventory"], obj["results"], obj["data"]];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      for (const element of candidate) {
+        if (element && typeof element === "object") {
+          const item = element as Record<string, unknown>;
+          const raw = item["weight"] ?? item["qty"] ?? item["quantity"] ?? item["count"] ?? item["amount"];
+          const n = typeof raw === "number" ? raw : typeof raw === "string" ? parseFloat(raw) : NaN;
+          if (!isNaN(n) && n > 0) return Math.round(n * 1000) / 1000;
+        }
+      }
+    }
+  }
+  const topRaw = obj["weight"] ?? obj["qty"] ?? obj["quantity"] ?? obj["count"];
+  const topN = typeof topRaw === "number" ? topRaw : typeof topRaw === "string" ? parseFloat(topRaw) : NaN;
+  if (!isNaN(topN) && topN > 0) return Math.round(topN * 1000) / 1000;
+  return null;
+}
+
 export default function ResultsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -206,11 +228,17 @@ export default function ResultsScreen() {
     selectedItemName,
     setSelectedItemName,
     selectedItemCurrentCount,
+    selectedItemIsTareWeight,
     selectedSessionId,
     backendUrl,
     scanCategoryId,
     scanLocationId,
     setLastApplied,
+    catchWeightEntries,
+    addCatchWeightEntry,
+    removeCatchWeightEntry,
+    clearCatchWeightEntries,
+    setSelectedItemIsTareWeight,
   } = useScan();
 
   const [applying, setApplying] = useState(false);
@@ -219,6 +247,7 @@ export default function ResultsScreen() {
   const [applyCountStr, setApplyCountStr] = useState("0");
   const [applyMode, setApplyMode] = useState<ApplyMode>("add");
   const appliedItemNameRef = useRef<string | null>(null);
+  const catchWeightAutoAdded = useRef(false);
 
   const [segmentFetching, setSegmentFetching] = useState(false);
   const [segmentFetchError, setSegmentFetchError] = useState<string | null>(null);
@@ -236,6 +265,8 @@ export default function ResultsScreen() {
   }, [lastResult]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const isCatchWeightItem = !!(selectedItemId && selectedItemIsTareWeight && selectedSessionId);
 
   const isSegmentScan =
     !selectedItemId &&
@@ -352,7 +383,83 @@ export default function ResultsScreen() {
     }
   }, [isSegmentScan, lastResult, segmentFetching, segmentPending, segmentFetchError, doSegmentFetch]);
 
+  useEffect(() => {
+    if (isCatchWeightItem && lastResult?.success && !catchWeightAutoAdded.current) {
+      catchWeightAutoAdded.current = true;
+      const parsed = parseCatchWeight(lastResult.data);
+      if (parsed !== null) {
+        addCatchWeightEntry(parsed);
+      }
+    }
+  }, [isCatchWeightItem, lastResult, addCatchWeightEntry]);
+
+  const catchWeightTotal = catchWeightEntries.reduce((s, v) => s + v, 0);
+
+  const doSaveTotal = useCallback(async () => {
+    if (!selectedItemId || !selectedSessionId) return;
+    setApplying(true);
+    setApplyError(null);
+    try {
+      const token = await getToken();
+      const finalCount = Math.round(catchWeightTotal * 1000) / 1000;
+      const res = await fetch(
+        `${backendUrl}/api/mobile/sessions/${selectedSessionId}/lines/${selectedItemId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ count: finalCount }),
+        }
+      );
+      if (res.ok) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        appliedItemNameRef.current = selectedItemName;
+        setLastApplied(selectedItemId, finalCount);
+        clearCatchWeightEntries();
+        setApplied(true);
+        setSelectedItemId(null);
+        setSelectedItemName(null);
+        setSelectedItemIsTareWeight(false);
+        setTimeout(() => {
+          router.back();
+          setTimeout(() => router.back(), 320);
+        }, 800);
+      } else {
+        setApplyError(`Failed to save total. (${res.status})`);
+      }
+    } catch {
+      setApplyError("Network error. Could not save total.");
+    } finally {
+      setApplying(false);
+    }
+  }, [
+    backendUrl,
+    getToken,
+    selectedItemId,
+    selectedItemName,
+    selectedSessionId,
+    catchWeightTotal,
+    clearCatchWeightEntries,
+    setLastApplied,
+    setSelectedItemId,
+    setSelectedItemName,
+    setSelectedItemIsTareWeight,
+  ]);
+
+  const handleScanAnotherCase = () => {
+    catchWeightAutoAdded.current = false;
+    setLastResult(null);
+    router.replace("/camera");
+  };
+
   const handleScanAgain = () => {
+    if (isCatchWeightItem) {
+      handleScanAnotherCase();
+      return;
+    }
+    setSelectedItemIsTareWeight(false);
     setLastResult(null);
     router.replace("/camera");
   };
@@ -361,6 +468,8 @@ export default function ResultsScreen() {
     setLastResult(null);
     setSelectedItemId(null);
     setSelectedItemName(null);
+    setSelectedItemIsTareWeight(false);
+    clearCatchWeightEntries();
     router.replace("/");
   };
 
@@ -657,7 +766,89 @@ export default function ResultsScreen() {
           </View>
         )}
 
-        {showItemApply && !applying && (
+        {isCatchWeightItem && !applied && !applying && success && (
+          <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
+            <View style={styles.applyCardHeader}>
+              <View style={styles.applyIconWrap}>
+                <Text style={{ fontSize: 20 }}>⚖</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.applyCardTitle}>Catch Weight Accumulator</Text>
+                <Text style={styles.applyCardSub} numberOfLines={1}>
+                  {selectedItemName ?? "Selected item"}
+                </Text>
+              </View>
+            </View>
+
+            {catchWeightEntries.length === 0 ? (
+              <Text style={styles.applyHint}>
+                No weight read yet. Scan again if the label was not captured.
+              </Text>
+            ) : (
+              <View style={styles.cwAccumulatorList}>
+                <ScrollView
+                  style={{ maxHeight: 220 }}
+                  showsVerticalScrollIndicator={false}
+                  nestedScrollEnabled
+                >
+                  {catchWeightEntries.map((w, i) => (
+                    <View key={i} style={styles.cwEntry}>
+                      <Text style={styles.cwEntryLabel}>Case {i + 1}</Text>
+                      <Text style={styles.cwEntryWeight}>{w.toFixed(3)} lb</Text>
+                      <Pressable
+                        style={({ pressed }) => [styles.cwRemoveBtn, { opacity: pressed ? 0.6 : 1 }]}
+                        onPress={() => removeCatchWeightEntry(i)}
+                        hitSlop={6}
+                        testID={`cw-remove-${i}`}
+                      >
+                        <Feather name="x" size={14} color="#DC2626" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </ScrollView>
+                <View style={styles.cwTotalRow}>
+                  <Text style={styles.cwTotalLabel}>Total</Text>
+                  <Text style={styles.cwTotalWeight}>{catchWeightTotal.toFixed(3)} lb</Text>
+                </View>
+              </View>
+            )}
+
+            {applyError ? (
+              <Text style={styles.applyErrorText}>{applyError}</Text>
+            ) : null}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.cwScanMoreBtn,
+                { opacity: pressed ? 0.75 : 1 },
+              ]}
+              onPress={handleScanAnotherCase}
+              testID="scan-another-case-btn"
+            >
+              <Feather name="camera" size={16} color="#D97706" />
+              <Text style={styles.cwScanMoreBtnText}>Scan Another Case</Text>
+            </Pressable>
+
+            {catchWeightEntries.length > 0 && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.applyBtn,
+                  { opacity: pressed || applying ? 0.75 : 1 },
+                ]}
+                onPress={doSaveTotal}
+                disabled={applying}
+                testID="save-total-btn"
+              >
+                <Feather name="check" size={18} color="#fff" />
+                <Text style={styles.applyBtnText}>
+                  Save Total ({catchWeightTotal.toFixed(3)} lb)
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {showItemApply && !applying && !isCatchWeightItem && (
           <View style={[styles.applyCard, { borderColor: "#D97706" }]}>
             <View style={styles.applyCardHeader}>
               <View style={styles.applyIconWrap}>
@@ -955,7 +1146,7 @@ export default function ResultsScreen() {
           style={({ pressed }) => [
             styles.primaryBtn,
             {
-              backgroundColor: colors.primary,
+              backgroundColor: isCatchWeightItem ? "#D97706" : colors.primary,
               opacity: pressed ? 0.88 : 1,
               flex: 1,
             },
@@ -965,7 +1156,7 @@ export default function ResultsScreen() {
         >
           <Feather name="camera" size={16} color={colors.primaryForeground} />
           <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
-            Scan Again
+            {isCatchWeightItem ? "Scan Another Case" : "Scan Again"}
           </Text>
         </Pressable>
       </View>
@@ -1363,5 +1554,83 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
+  },
+
+  cwAccumulatorList: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    overflow: "hidden",
+  },
+  cwEntry: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#FDE68A",
+    backgroundColor: "#FFFBEB",
+    gap: 8,
+  },
+  cwEntryLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+    color: "#78350F",
+  },
+  cwEntryWeight: {
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    color: "#92400E",
+  },
+  cwRemoveBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#FEE2E2",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cwTotalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    backgroundColor: "#FEF3C7",
+    gap: 8,
+  },
+  cwTotalLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#78350F",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  cwTotalWeight: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    color: "#059669",
+  },
+  cwScanMoreBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: "#FCD34D",
+    backgroundColor: "#FFFBEB",
+    paddingVertical: 12,
+  },
+  cwScanMoreBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#D97706",
   },
 });

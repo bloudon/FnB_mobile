@@ -24,7 +24,7 @@ const MAX_FRAMES = 5;
 export default function CameraScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { backendUrl, setLastResult, selectedSessionId, setSelectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, scanCategoryId, scanLocationId } = useScan();
+  const { backendUrl, setLastResult, selectedSessionId, setSelectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, selectedItemIsTareWeight, setSelectedItemIsTareWeight, scanCategoryId, scanLocationId } = useScan();
   const { getToken, logout } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState<CameraType>("back");
@@ -32,8 +32,10 @@ export default function CameraScreen() {
   const [frames, setFrames] = useState<string[]>([]);
   const cameraRef = useRef<CameraView>(null);
 
+  const isCatchWeight = !!(selectedItemId && selectedItemIsTareWeight);
+  const effectiveMax = isCatchWeight ? 1 : MAX_FRAMES;
   const frameCount = frames.length;
-  const atMax = frameCount >= MAX_FRAMES;
+  const atMax = frameCount >= effectiveMax;
   const sweepInitiated = useRef(false);
 
   useEffect(() => {
@@ -41,9 +43,10 @@ export default function CameraScreen() {
       if (!sweepInitiated.current) {
         setSelectedItemId(null);
         setSelectedItemName(null);
+        setSelectedItemIsTareWeight(false);
       }
     };
-  }, [setSelectedItemId, setSelectedItemName]);
+  }, [setSelectedItemId, setSelectedItemName, setSelectedItemIsTareWeight]);
 
   useEffect(() => {
     if (selectedSessionId) return;
@@ -147,8 +150,13 @@ export default function CameraScreen() {
       skipProcessing: false,
     });
     if (photo) {
-      setFrames((prev) => [...prev, photo.uri]);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (isCatchWeight) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        sweepImages([photo.uri]);
+      } else {
+        setFrames((prev) => [...prev, photo.uri]);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
     }
   };
 
@@ -344,32 +352,48 @@ export default function CameraScreen() {
     );
   }
 
-  const scanHint =
-    frameCount === 0
-      ? "Position inventory within the frame"
-      : atMax
-      ? `${MAX_FRAMES}/${MAX_FRAMES} frames — tap Scan to analyse`
-      : `${frameCount}/${MAX_FRAMES} frames — tap to add another`;
+  const scanHint = isCatchWeight
+    ? "Align thermal label within the guide"
+    : frameCount === 0
+    ? "Position inventory within the frame"
+    : atMax
+    ? `${MAX_FRAMES}/${MAX_FRAMES} frames — tap Scan to analyse`
+    : `${frameCount}/${MAX_FRAMES} frames — tap to add another`;
 
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={styles.camera} facing={facing}>
         <View style={styles.overlay}>
-          {frameCount > 0 && (
-            <View style={styles.framePill}>
-              <Feather name="layers" size={12} color="#fff" />
-              <Text style={styles.framePillText}>
-                {frameCount}/{MAX_FRAMES} frames
-              </Text>
+          {isCatchWeight ? (
+            <View style={styles.catchWeightGuideWrap}>
+              <Text style={styles.catchWeightLabel}>⚖ Catch Weight</Text>
+              <View style={styles.catchWeightFrame}>
+                <View style={[styles.catchCorner, styles.cwTopLeft]} />
+                <View style={[styles.catchCorner, styles.cwTopRight]} />
+                <View style={[styles.catchCorner, styles.cwBottomLeft]} />
+                <View style={[styles.catchCorner, styles.cwBottomRight]} />
+              </View>
+              <Text style={styles.scanHint}>{scanHint}</Text>
             </View>
+          ) : (
+            <>
+              {frameCount > 0 && (
+                <View style={styles.framePill}>
+                  <Feather name="layers" size={12} color="#fff" />
+                  <Text style={styles.framePillText}>
+                    {frameCount}/{MAX_FRAMES} frames
+                  </Text>
+                </View>
+              )}
+              <View style={styles.scanFrame}>
+                <View style={[styles.corner, styles.topLeft]} />
+                <View style={[styles.corner, styles.topRight]} />
+                <View style={[styles.corner, styles.bottomLeft]} />
+                <View style={[styles.corner, styles.bottomRight]} />
+              </View>
+              <Text style={styles.scanHint}>{scanHint}</Text>
+            </>
           )}
-          <View style={styles.scanFrame}>
-            <View style={[styles.corner, styles.topLeft]} />
-            <View style={[styles.corner, styles.topRight]} />
-            <View style={[styles.corner, styles.bottomLeft]} />
-            <View style={[styles.corner, styles.bottomRight]} />
-          </View>
-          <Text style={styles.scanHint}>{scanHint}</Text>
         </View>
 
         {isUploading && (
@@ -377,7 +401,7 @@ export default function CameraScreen() {
             <View style={styles.uploadingCard}>
               <ActivityIndicator size="large" color="#1B4332" />
               <Text style={styles.uploadingTitle}>
-                Analysing {frameCount} {frameCount === 1 ? "frame" : "frames"}…
+                {isCatchWeight ? "Reading label weight…" : `Analysing ${frameCount} ${frameCount === 1 ? "frame" : "frames"}…`}
               </Text>
               <Text style={styles.uploadingSubtitle}>
                 GPT-4o is processing your images
@@ -409,37 +433,44 @@ export default function CameraScreen() {
         )}
 
         <View style={[styles.controls, { paddingBottom: insets.bottom + 24 }]}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.sideBtn,
-              { opacity: pressed || isUploading || atMax ? 0.5 : 1 },
-            ]}
-            onPress={handleLibrary}
-            disabled={isUploading || atMax}
-            testID="library-button"
-          >
-            <Feather name="image" size={22} color="white" />
-            <Text style={styles.sideBtnLabel}>Library</Text>
-          </Pressable>
+          {isCatchWeight ? (
+            <View style={styles.sidePlaceholder} />
+          ) : (
+            <Pressable
+              style={({ pressed }) => [
+                styles.sideBtn,
+                { opacity: pressed || isUploading || atMax ? 0.5 : 1 },
+              ]}
+              onPress={handleLibrary}
+              disabled={isUploading || atMax}
+              testID="library-button"
+            >
+              <Feather name="image" size={22} color="white" />
+              <Text style={styles.sideBtnLabel}>Library</Text>
+            </Pressable>
+          )}
 
           <Pressable
             style={({ pressed }) => [
               styles.captureBtn,
-              { opacity: pressed || isUploading || atMax ? 0.5 : 1 },
+              isCatchWeight && { borderColor: "#FCD34D" },
+              { opacity: pressed || isUploading ? 0.5 : 1 },
             ]}
             onPress={handleCapture}
-            disabled={isUploading || atMax}
+            disabled={isUploading}
             testID="capture-button"
           >
             <View
               style={[
                 styles.captureBtnInner,
-                atMax && { backgroundColor: "rgba(255,255,255,0.4)" },
+                isCatchWeight && { backgroundColor: "#FCD34D" },
               ]}
             />
           </Pressable>
 
-          {frameCount > 0 ? (
+          {isCatchWeight ? (
+            <View style={styles.sidePlaceholder} />
+          ) : frameCount > 0 ? (
             <Pressable
               style={({ pressed }) => [
                 styles.sideBtn,
@@ -649,6 +680,59 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     paddingHorizontal: 20,
+  },
+  catchWeightGuideWrap: {
+    alignItems: "center",
+    gap: 14,
+    width: "100%",
+    paddingHorizontal: 24,
+  },
+  catchWeightLabel: {
+    color: "#FCD34D",
+    fontSize: 14,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.5,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  catchWeightFrame: {
+    width: "90%",
+    height: 90,
+    position: "relative",
+  },
+  catchCorner: {
+    position: "absolute",
+    width: 24,
+    height: 24,
+    borderColor: "#FCD34D",
+    borderRadius: 3,
+  },
+  cwTopLeft: {
+    top: 0,
+    left: 0,
+    borderTopWidth: 3,
+    borderLeftWidth: 3,
+  },
+  cwTopRight: {
+    top: 0,
+    right: 0,
+    borderTopWidth: 3,
+    borderRightWidth: 3,
+  },
+  cwBottomLeft: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: 3,
+    borderLeftWidth: 3,
+  },
+  cwBottomRight: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: 3,
+    borderRightWidth: 3,
   },
   uploadingOverlay: {
     ...StyleSheet.absoluteFillObject,

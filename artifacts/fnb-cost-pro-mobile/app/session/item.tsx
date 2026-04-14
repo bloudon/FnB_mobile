@@ -23,11 +23,13 @@ export default function ItemDetailScreen() {
     setSelectedItemId,
     setSelectedItemName,
     setSelectedItemCurrentCount,
+    setSelectedItemIsTareWeight,
     setScanCategoryId,
     setScanLocationId,
     lastAppliedItemId,
     lastAppliedCount,
     setLastApplied,
+    clearCatchWeightEntries,
   } = useScan();
 
   const {
@@ -131,8 +133,12 @@ export default function ItemDetailScreen() {
     setSelectedItemId(itemId ?? null);
     setSelectedItemName(itemName ?? null);
     setSelectedItemCurrentCount(localCount);
+    setSelectedItemIsTareWeight(isTareWeight);
     setScanCategoryId(null);
     setScanLocationId(null);
+    if (isTareWeight) {
+      clearCatchWeightEntries();
+    }
     router.push("/camera");
   };
 

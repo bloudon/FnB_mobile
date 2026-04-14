@@ -28,6 +28,8 @@ interface ScanContextValue {
   setSelectedItemName: (name: string | null) => void;
   selectedItemCurrentCount: number | null;
   setSelectedItemCurrentCount: (count: number | null) => void;
+  selectedItemIsTareWeight: boolean;
+  setSelectedItemIsTareWeight: (v: boolean) => void;
   scanCategoryId: string | null;
   setScanCategoryId: (id: string | null) => void;
   scanLocationId: string | null;
@@ -35,6 +37,10 @@ interface ScanContextValue {
   lastAppliedItemId: string | null;
   lastAppliedCount: number | null;
   setLastApplied: (itemId: string | null, count: number | null) => void;
+  catchWeightEntries: number[];
+  addCatchWeightEntry: (weight: number) => void;
+  removeCatchWeightEntry: (index: number) => void;
+  clearCatchWeightEntries: () => void;
 }
 
 const ScanContext = createContext<ScanContextValue | null>(null);
@@ -47,14 +53,28 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemName, setSelectedItemName] = useState<string | null>(null);
   const [selectedItemCurrentCount, setSelectedItemCurrentCount] = useState<number | null>(null);
+  const [selectedItemIsTareWeight, setSelectedItemIsTareWeight] = useState(false);
   const [scanCategoryId, setScanCategoryId] = useState<string | null>(null);
   const [scanLocationId, setScanLocationId] = useState<string | null>(null);
   const [lastAppliedItemId, setLastAppliedItemId] = useState<string | null>(null);
   const [lastAppliedCount, setLastAppliedCount] = useState<number | null>(null);
+  const [catchWeightEntries, setCatchWeightEntries] = useState<number[]>([]);
 
   const setLastApplied = (itemId: string | null, count: number | null) => {
     setLastAppliedItemId(itemId);
     setLastAppliedCount(count);
+  };
+
+  const addCatchWeightEntry = (weight: number) => {
+    setCatchWeightEntries((prev) => [...prev, weight]);
+  };
+
+  const removeCatchWeightEntry = (index: number) => {
+    setCatchWeightEntries((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const clearCatchWeightEntries = () => {
+    setCatchWeightEntries([]);
   };
 
   useEffect(() => {
@@ -122,6 +142,8 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         setSelectedItemName,
         selectedItemCurrentCount,
         setSelectedItemCurrentCount,
+        selectedItemIsTareWeight,
+        setSelectedItemIsTareWeight,
         scanCategoryId,
         setScanCategoryId,
         scanLocationId,
@@ -129,6 +151,10 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
         lastAppliedItemId,
         lastAppliedCount,
         setLastApplied,
+        catchWeightEntries,
+        addCatchWeightEntry,
+        removeCatchWeightEntry,
+        clearCatchWeightEntries,
       }}
     >
       {children}
