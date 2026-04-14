@@ -9,6 +9,8 @@ import {
   inventoryItems,
   categories,
   locations,
+  companies,
+  users,
 } from "@workspace/db/schema";
 import { eq, and, sql, isNull, desc, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
@@ -34,6 +36,40 @@ router.get("/auth/web-token", requireAuth, (req, res) => {
     { expiresIn: 300 }
   );
   res.json({ webToken, expiresIn: 300 });
+});
+
+router.get("/dashboard", requireAuth, async (req, res) => {
+  const { userId, companyId } = req.user!;
+  const locationId = typeof req.query.locationId === "string" ? req.query.locationId : null;
+
+  const [company] = await db
+    .select({ name: companies.name })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .limit(1);
+
+  const [userRow] = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  let locationName: string | null = null;
+  if (locationId) {
+    const [loc] = await db
+      .select({ name: locations.name })
+      .from(locations)
+      .where(and(eq(locations.id, locationId), eq(locations.companyId, companyId)))
+      .limit(1);
+    locationName = loc?.name ?? null;
+  }
+
+  res.json({
+    businessName: company?.name ?? null,
+    locationName,
+    userName: userRow?.name ?? null,
+    recentScans: [],
+  });
 });
 
 const CreateSessionSchema = z.object({

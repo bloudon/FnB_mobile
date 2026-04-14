@@ -3,24 +3,16 @@ import { useCallback, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
-export interface DashboardScan {
-  id: string;
-  createdAt: string;
-  frameCount: number;
-  itemCount: number;
-  sessionId: string | null;
-  sessionName: string | null;
-}
-
 export interface DashboardData {
-  businessName: string;
+  businessName: string | null;
   locationName: string | null;
-  recentScans: DashboardScan[];
+  userName: string | null;
+  recentScans: unknown[];
 }
 
 export function useDashboard() {
   const { getToken } = useAuth();
-  const { backendUrl } = useScan();
+  const { backendUrl, selectedLocationId } = useScan();
   const [data, setData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +22,10 @@ export function useDashboard() {
     setError(null);
     try {
       const token = await getToken();
-      const res = await fetch(`${backendUrl}/api/mobile/dashboard`, {
+      const url = selectedLocationId
+        ? `${backendUrl}/api/mobile/dashboard?locationId=${encodeURIComponent(selectedLocationId)}`
+        : `${backendUrl}/api/mobile/dashboard`;
+      const res = await fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
@@ -44,7 +39,7 @@ export function useDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }, [getToken, backendUrl]);
+  }, [getToken, backendUrl, selectedLocationId]);
 
   useFocusEffect(
     useCallback(() => {

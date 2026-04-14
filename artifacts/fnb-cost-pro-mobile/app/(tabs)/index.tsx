@@ -3,7 +3,6 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Image,
   Platform,
@@ -17,32 +16,16 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
-import { useDashboard, type DashboardScan } from "@/hooks/useDashboard";
+import { useDashboard } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
 
 const logo = require("../../assets/images/fnb-logo.png");
 
-function greeting(name?: string): string {
+function greeting(name?: string | null): string {
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-  return name ? `Good ${part}, ${name.split(" ")[0]}` : `Good ${part}`;
-}
-
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1) return "Yesterday";
-  return `${days}d ago`;
-}
-
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const first = name?.trim().split(/\s+/)[0];
+  return first ? `Good ${part}, ${first}` : `Good ${part}`;
 }
 
 function SkeletonLine({
@@ -121,7 +104,7 @@ export default function HomeScreen() {
 
   const businessName = dashboard?.businessName;
   const locationName = dashboard?.locationName;
-  const recentScans: DashboardScan[] = dashboard?.recentScans ?? [];
+  const userName = dashboard?.userName ?? user?.name;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -148,7 +131,7 @@ export default function HomeScreen() {
       >
         <View style={[styles.greetingCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.greetingText, { color: colors.foreground }]}>
-            {greeting(user?.name)}
+            {greeting(userName)}
           </Text>
           {dashLoading ? (
             <View style={{ gap: 8, marginTop: 4 }}>
@@ -197,60 +180,6 @@ export default function HomeScreen() {
           </View>
           <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
         </Pressable>
-
-        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Recent Scans
-            </Text>
-          </View>
-
-          {dashLoading ? (
-            <View style={{ gap: 14 }}>
-              {[0, 1, 2].map((i) => (
-                <View key={i} style={styles.scanRowSkeleton}>
-                  <SkeletonLine width={120} height={14} />
-                  <SkeletonLine width={70} height={12} style={{ marginTop: 6 }} />
-                </View>
-              ))}
-            </View>
-          ) : recentScans.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Feather name="inbox" size={28} color={colors.mutedForeground} />
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                No scans yet. Tap "Scan Inventory" to get started.
-              </Text>
-            </View>
-          ) : (
-            recentScans.map((scan, i) => (
-              <View
-                key={scan.id}
-                style={[
-                  styles.scanRow,
-                  i < recentScans.length - 1 && {
-                    borderBottomWidth: 1,
-                    borderBottomColor: colors.border,
-                  },
-                ]}
-              >
-                <View style={[styles.scanIcon, { backgroundColor: colors.secondary }]}>
-                  <Feather name="camera" size={14} color={colors.primary} />
-                </View>
-                <View style={styles.scanRowContent}>
-                  <Text style={[styles.scanRowTitle, { color: colors.foreground }]} numberOfLines={1}>
-                    {scan.sessionName ?? "Standalone scan"}
-                  </Text>
-                  <Text style={[styles.scanRowMeta, { color: colors.mutedForeground }]}>
-                    {scan.frameCount} {scan.frameCount === 1 ? "frame" : "frames"} · {scan.itemCount} items · {timeAgo(scan.createdAt)}
-                  </Text>
-                </View>
-                <Text style={[styles.scanTime, { color: colors.mutedForeground }]}>
-                  {formatTime(scan.createdAt)}
-                </Text>
-              </View>
-            ))
-          )}
-        </View>
 
         <Pressable
           style={({ pressed }) => [
@@ -352,72 +281,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     lineHeight: 18,
-  },
-
-  sectionCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  sectionHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
-    gap: 2,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-  },
-
-  scanRowSkeleton: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  emptyState: {
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 20,
-  },
-  emptyText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  scanRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  scanIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scanRowContent: {
-    flex: 1,
-    gap: 3,
-  },
-  scanRowTitle: {
-    fontSize: 14,
-    fontWeight: "500",
-    fontFamily: "Inter_500Medium",
-  },
-  scanRowMeta: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
-  scanTime: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
   },
 
   scanBtn: {
