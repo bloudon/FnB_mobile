@@ -79,7 +79,10 @@ export function useDashboard() {
       if (sessionsRes?.ok) {
         const sessionsJson = await sessionsRes.json();
         if (Array.isArray(sessionsJson)) {
-          activeSessions = sessionsJson as ActiveSessionRaw[];
+          activeSessions = (sessionsJson as ActiveSessionRaw[]).sort(
+            (a, b) =>
+              new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+          );
         }
       }
 
