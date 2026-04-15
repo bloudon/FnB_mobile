@@ -29,6 +29,10 @@ function initials(name?: string | null, email?: string | null): string {
   return "?";
 }
 
+function toProperCase(str: string): string {
+  return str.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function formatRole(role?: string | null): string | null {
   if (!role) return null;
   return role
@@ -248,7 +252,7 @@ export default function SettingsScreen() {
             <View style={styles.avatarInfo}>
               {user?.name ? (
                 <Text style={[styles.avatarName, { color: colors.foreground }]} numberOfLines={1}>
-                  {user.name}
+                  {toProperCase(user.name)}
                 </Text>
               ) : null}
               <Text style={[styles.avatarEmail, { color: colors.mutedForeground }]} numberOfLines={1}>

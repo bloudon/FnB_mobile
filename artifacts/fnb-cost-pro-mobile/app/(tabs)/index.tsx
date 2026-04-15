@@ -15,9 +15,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
-import { useScan } from "@/context/ScanContext";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
+
+const logo = require("../../assets/images/fnb-logo.png");
+
+function toProperCase(str: string): string {
+  return str.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 function initials(name?: string | null, email?: string | null): string {
   if (name?.trim()) {
@@ -29,13 +34,12 @@ function initials(name?: string | null, email?: string | null): string {
   return "?";
 }
 
-const logo = require("../../assets/images/fnb-logo.png");
-
 function greeting(name?: string | null): string {
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-  const first = name?.trim().split(/\s+/)[0];
-  return first ? `Good ${part}, ${first}` : `Good ${part}`;
+  const raw = name?.trim().split(/\s+/)[0];
+  if (!raw) return `Good ${part}`;
+  return `Good ${part}, ${toProperCase(raw)}`;
 }
 
 function SkeletonLine({
@@ -74,12 +78,6 @@ export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const {
-    setScanCategoryId,
-    setScanLocationId,
-    setSelectedItemId,
-    setSelectedItemName,
-  } = useScan();
 
   const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
 
@@ -92,15 +90,6 @@ export default function HomeScreen() {
     setRefreshing(true);
     await refetchDash();
     setRefreshing(false);
-  };
-
-  const handleScan = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setScanCategoryId(null);
-    setScanLocationId(null);
-    setSelectedItemId(null);
-    setSelectedItemName(null);
-    router.push("/camera");
   };
 
   const handleSettings = () => {
@@ -191,21 +180,6 @@ export default function HomeScreen() {
             </Text>
           </View>
           <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.scanBtn,
-            {
-              backgroundColor: colors.primary,
-              opacity: pressed ? 0.75 : 1,
-            },
-          ]}
-          onPress={handleScan}
-          testID="scan-inventory-button"
-        >
-          <Feather name="camera" size={22} color="#fff" />
-          <Text style={styles.scanBtnText}>Scan Inventory</Text>
         </Pressable>
 
       </ScrollView>
@@ -302,21 +276,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     lineHeight: 18,
-  },
-
-  scanBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    borderRadius: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 24,
-  },
-  scanBtnText: {
-    fontSize: 16,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#fff",
   },
 });
