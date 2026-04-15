@@ -95,7 +95,7 @@ export default function LoginScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const screenHeight = Dimensions.get("window").height;
-  const cardMaxHeight = screenHeight * 0.6;
+  const cardMaxHeight = screenHeight * 0.47;
 
   const displayUrl = images[displayIdx]?.url ?? null;
   const incomingUrl = incomingIdx !== null ? (images[incomingIdx]?.url ?? null) : null;
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   cardOuter: {
-    backgroundColor: "#ffffff",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: "hidden",
@@ -316,8 +316,8 @@ const styles = StyleSheet.create({
   input: {
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F8FAFC",
+    borderColor: "rgba(226, 232, 240, 0.7)",
+    backgroundColor: "rgba(255, 255, 255, 0.7)",
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 15,
