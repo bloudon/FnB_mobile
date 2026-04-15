@@ -12,7 +12,7 @@ import {
   companies,
   users,
 } from "@workspace/db/schema";
-import { eq, and, sql, isNull, desc, asc } from "drizzle-orm";
+import { eq, and, sql, isNull, isNotNull, desc, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { z } from "zod";
 
@@ -42,32 +42,78 @@ router.get("/dashboard", requireAuth, async (req, res) => {
   const { userId, companyId } = req.user!;
   const locationId = typeof req.query.locationId === "string" ? req.query.locationId : null;
 
-  const [company] = await db
-    .select({ name: companies.name })
-    .from(companies)
-    .where(eq(companies.id, companyId))
+  const [
+    companyRows,
+    userRows,
+    locationRows,
+    activeCountRows,
+    lastInventoryRows,
+    recentSessionRows,
+  ] = await Promise.all([
+    db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId)).limit(1),
+    db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1),
+    locationId
+      ? db.select({ name: locations.name }).from(locations)
+          .where(and(eq(locations.id, locationId), eq(locations.companyId, companyId))).limit(1)
+      : Promise.resolve([] as { name: string }[]),
+    db.select({ count: sql<number>`CAST(COUNT(*) AS INT)` }).from(sessions)
+      .where(and(eq(sessions.companyId, companyId), isNull(sessions.completedAt))),
+    db.select({ maxAt: sql<string | null>`MAX(${sessions.startedAt})` }).from(sessions)
+      .where(eq(sessions.companyId, companyId)),
+    db
+      .select({
+        id: sessions.id,
+        name: sessions.name,
+        startedAt: sessions.startedAt,
+        completedAt: sessions.completedAt,
+        itemsCounted: sql<number>`CAST(COUNT(CASE WHEN CAST(${sessionCountLines.currentCount} AS NUMERIC) > 0 THEN 1 ELSE NULL END) AS INT)`,
+        totalItems: sql<number>`CAST(COUNT(${sessionCountLines.id}) AS INT)`,
+      })
+      .from(sessions)
+      .leftJoin(sessionCountLines, eq(sessionCountLines.sessionId, sessions.id))
+      .where(eq(sessions.companyId, companyId))
+      .groupBy(sessions.id, sessions.name, sessions.startedAt, sessions.completedAt)
+      .orderBy(desc(sessions.startedAt))
+      .limit(5),
+  ]);
+
+  let varianceItemCount = 0;
+  const [latestCompleted] = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(and(eq(sessions.companyId, companyId), isNotNull(sessions.completedAt)))
+    .orderBy(desc(sessions.startedAt))
     .limit(1);
 
-  const [userRow] = await db
-    .select({ name: users.name })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-
-  let locationName: string | null = null;
-  if (locationId) {
-    const [loc] = await db
-      .select({ name: locations.name })
-      .from(locations)
-      .where(and(eq(locations.id, locationId), eq(locations.companyId, companyId)))
-      .limit(1);
-    locationName = loc?.name ?? null;
+  if (latestCompleted) {
+    const [varianceRow] = await db
+      .select({ count: sql<number>`CAST(COUNT(*) AS INT)` })
+      .from(sessionCountLines)
+      .innerJoin(inventoryItems, eq(inventoryItems.id, sessionCountLines.inventoryItemId))
+      .where(and(
+        eq(sessionCountLines.sessionId, latestCompleted.id),
+        isNotNull(inventoryItems.expectedCount),
+        sql`ROUND(CAST(${sessionCountLines.currentCount} AS NUMERIC)) != ROUND(CAST(${inventoryItems.expectedCount} AS NUMERIC))`
+      ));
+    varianceItemCount = varianceRow?.count ?? 0;
   }
 
   res.json({
-    businessName: company?.name ?? null,
-    locationName,
-    userName: userRow?.name ?? null,
+    businessName: companyRows[0]?.name ?? null,
+    locationName: locationRows[0]?.name ?? null,
+    userName: userRows[0]?.name ?? null,
+    activeSessionCount: activeCountRows[0]?.count ?? 0,
+    lastInventoryAt: lastInventoryRows[0]?.maxAt ?? null,
+    varianceItemCount,
+    recentSessions: recentSessionRows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      status: s.completedAt ? "completed" : "active",
+      startedAt: s.startedAt.toISOString(),
+      completedAt: s.completedAt ? s.completedAt.toISOString() : null,
+      itemsCounted: s.itemsCounted ?? 0,
+      totalItems: s.totalItems ?? 0,
+    })),
   });
 });
 

@@ -3,10 +3,24 @@ import { useCallback, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
+export interface RecentSession {
+  id: string;
+  name: string;
+  status: "active" | "completed";
+  startedAt: string;
+  completedAt: string | null;
+  itemsCounted: number;
+  totalItems: number;
+}
+
 export interface DashboardData {
   businessName: string | null;
   locationName: string | null;
   userName: string | null;
+  activeSessionCount: number;
+  lastInventoryAt: string | null;
+  varianceItemCount: number;
+  recentSessions: RecentSession[];
 }
 
 export function useDashboard() {
@@ -29,7 +43,15 @@ export function useDashboard() {
       });
       if (res.ok) {
         const json = (await res.json()) as DashboardData;
-        setData(json);
+        setData({
+          businessName: json.businessName ?? null,
+          locationName: json.locationName ?? null,
+          userName: json.userName ?? null,
+          activeSessionCount: json.activeSessionCount ?? 0,
+          lastInventoryAt: json.lastInventoryAt ?? null,
+          varianceItemCount: json.varianceItemCount ?? 0,
+          recentSessions: Array.isArray(json.recentSessions) ? json.recentSessions : [],
+        });
         if (json.userName) {
           updateName(json.userName);
         }
