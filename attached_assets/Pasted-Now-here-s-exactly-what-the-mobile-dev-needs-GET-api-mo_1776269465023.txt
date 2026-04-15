@@ -1,0 +1,69 @@
+Now here's exactly what the mobile dev needs:
+
+GET /api/mobile/sessions/active — Updated Response
+Auth: Authorization: Bearer <token>
+
+Response shape (array, ordered newest → oldest, [] if none open):
+
+[
+  {
+    "id": "uuid",
+    "name": "2026-04-15",
+    "startedAt": "2026-04-15T14:30:00.000Z",
+    "isPowerSession": false,
+    "scanCount": 3,
+    "totalItems": 38,
+    "totalValue": 1477.72,
+    "locations": [
+      { "id": "uuid", "name": "Walk-In Cooler", "itemCount": 12, "value": 892.40 },
+      { "id": "uuid", "name": "Dry Storage",    "itemCount": 18, "value": 412.15 },
+      { "id": "uuid", "name": "Bar",            "itemCount": 8,  "value": 173.17 }
+    ],
+    "categories": [
+      { "id": "uuid", "name": "Dairy",    "itemCount": 5, "value": 95.59 },
+      { "id": "uuid", "name": "Proteins", "itemCount": 9, "value": 634.22 }
+    ]
+  },
+  { ... older session ... }
+]
+
+Key details:
+
+locations[] is sorted by the store's configured sortOrder, then alphabetically — display them in this order, it matches what staff see in the web app.
+categories[] is sorted alphabetically.
+Items with no assigned location are excluded from locations[] (but still counted in totalItems/totalValue).
+isPowerSession: true means only high-cost "power items" are tracked — show a star badge.
+scanCount is the number of AI shelf-scan runs linked to this session.
+Dashboard UX — Paging Pattern
+Default state: Show sessions[0] (most recent). If sessions is empty show the "No active sessions" empty state.
+
+Pager: When sessions.length > 1, show dot-indicators or ‹ › arrows. Stepping through goes sessions[0] → sessions[1] → sessions[2] (newest to oldest). Each step is instant — all data is already in the response, no extra calls.
+
+Suggested card layout for each session:
+
+┌──────────────────────────────────────────┐
+│  April 15th, 2026          [★ Power]     │
+│  Store 1 · 38 items · $1,477.72          │
+│  ────────────────────────────────────    │
+│  Walk-In Cooler    12 items  $892.40     │
+│  Dry Storage       18 items  $412.15     │
+│  Bar                8 items  $173.17     │
+│                                          │
+│  [Resume →]                              │
+│                           ● ○ ○          │
+└──────────────────────────────────────────┘
+
+"Resume" button → navigate to /count/{id}?embedded=true (the existing count session WebView URL).
+
+"Start New Inventory" button → /new-count?embedded=true (new dedicated route, just added).
+
+All Mobile Endpoints — Quick Reference
+Method	Path	Purpose
+POST	/api/mobile/login	Authenticate, get Bearer token
+GET	/api/mobile/dashboard	Home screen (name, store, recent scans)
+GET	/api/mobile/sessions/active	Active sessions with location stats ← updated
+GET	/api/mobile/sessions/:id	Single session detail (same shape as above + note)
+GET	/api/mobile/sessions/:id/items	All count lines for the count entry screen
+PATCH	/api/mobile/sessions/:id/inventory/:itemId	Submit a quantity
+POST	/api/mobile/sweep-scan	Upload shelf image for AI processing
+GET	/api/mobile/stores	Stores the user is assi

@@ -46,7 +46,7 @@ Expo React Native mobile companion app for the FNB Cost Pro restaurant platform.
 **Purpose:** Progressive disclosure inventory counting flow — pick a session → pick a segment (category or location) → count item by item. AI camera scan available at both segment and item level as a shortcut.
 
 **Screens:**
-- **Home** (`app/(tabs)/index.tsx`) — session dropdown, "Count by segment" filter pills (categories + locations loaded from session detail), recent scans, gated scan button (only visible when a filter pill is selected)
+- **Home** (`app/(tabs)/index.tsx`) — greeting with business/location subtitle, "Start New Inventory" (→ `/new-count?embedded=true`), "Active Sessions" paging card showing date, ★ Power badge, location breakdown rows (name / items / $value), Resume button (→ `/count/{id}?embedded=true`), dot + arrow pager for multiple sessions; empty state when none active
 - **Camera** (`app/camera.tsx`) — live camera capture, uploads to `/api/mobile/sweep-scan`
 - **Results** (`app/results.tsx`) — scan results; if `selectedItemId` is set in context, shows "Apply count" card to apply AI-recognized count directly to the item via PATCH
 - **Settings** (`app/settings.tsx`) — backend URL override, logout
@@ -57,6 +57,7 @@ Expo React Native mobile companion app for the FNB Cost Pro restaurant platform.
 
 **Key context/hooks:**
 - `context/ScanContext.tsx` — shared state: `backendUrl`, `lastResult`, `selectedSessionId`, `selectedLocationId`, `selectedItemId`, `selectedItemName`
+- `hooks/useDashboard.ts` — calls `/api/mobile/dashboard` (name/store) + `/api/mobile/sessions/active` (rich session data: `locations[]`, `totalItems`, `totalValue`, `isPowerSession`, `scanCount`) in parallel; `RecentSession` shape includes all production fields
 - `hooks/useSessionInventory.ts` — fetches inventory with optional `filter?: {categoryId?, locationId?}` param
 - `hooks/useSessionDetail.ts` — fetches session detail with categories and locations
 - `hooks/useSessionItems.ts` — fetches items list with filter support

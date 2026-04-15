@@ -3,14 +3,24 @@ import { useCallback, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
+export interface SessionLocation {
+  id: string;
+  name: string;
+  itemCount: number;
+  value: number;
+}
+
 export interface RecentSession {
   id: string;
   name: string;
   status: "active" | "completed";
   startedAt: string;
   completedAt: string | null;
-  itemsCounted: number;
+  isPowerSession: boolean;
+  scanCount: number;
   totalItems: number;
+  totalValue: number;
+  locations: SessionLocation[];
 }
 
 export interface DashboardData {
@@ -27,8 +37,12 @@ interface ActiveSessionRaw {
   id: string;
   name: string;
   startedAt: string;
-  locationId?: string | null;
+  isPowerSession?: boolean;
   scanCount?: number;
+  totalItems?: number;
+  totalValue?: number;
+  locations?: SessionLocation[];
+  completedAt?: string | null;
 }
 
 export function useDashboard() {
@@ -75,14 +89,12 @@ export function useDashboard() {
         setError("Could not load dashboard.");
       }
 
+      // API returns sessions ordered newest → oldest — no client sort needed
       let activeSessions: ActiveSessionRaw[] = [];
       if (sessionsRes?.ok) {
         const sessionsJson = await sessionsRes.json();
         if (Array.isArray(sessionsJson)) {
-          activeSessions = (sessionsJson as ActiveSessionRaw[]).sort(
-            (a, b) =>
-              new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
-          );
+          activeSessions = sessionsJson as ActiveSessionRaw[];
         }
       }
 
@@ -91,9 +103,12 @@ export function useDashboard() {
         name: s.name,
         status: "active" as const,
         startedAt: s.startedAt,
-        completedAt: null,
-        itemsCounted: 0,
-        totalItems: 0,
+        completedAt: s.completedAt ?? null,
+        isPowerSession: s.isPowerSession ?? false,
+        scanCount: s.scanCount ?? 0,
+        totalItems: s.totalItems ?? 0,
+        totalValue: s.totalValue ?? 0,
+        locations: Array.isArray(s.locations) ? s.locations : [],
       }));
 
       setData({

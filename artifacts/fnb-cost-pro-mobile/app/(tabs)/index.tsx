@@ -42,28 +42,26 @@ function greeting(name?: string | null): string {
   return `Good ${part}, ${toProperCase(raw)}`;
 }
 
-function formatSessionTime(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true });
-  } catch {
-    return "";
+function formatSessionName(name: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(name)) {
+    const [year, month, day] = name.split("-").map(Number);
+    const d = new Date(year, month - 1, day);
+    const monthStr = d.toLocaleString("default", { month: "long" });
+    const suffix =
+      day === 1 || day === 21 || day === 31 ? "st"
+      : day === 2 || day === 22 ? "nd"
+      : day === 3 || day === 23 ? "rd"
+      : "th";
+    return `${monthStr} ${day}${suffix}, ${year}`;
   }
+  return name;
 }
 
-function relativeDay(iso: string): string {
-  try {
-    const now = new Date();
-    const d = new Date(iso);
-    const diffMs = now.getTime() - d.getTime();
-    const diffDays = Math.floor(diffMs / 86_400_000);
-    if (diffDays <= 0) return "Today";
-    if (diffDays === 1) return "Yesterday";
-    if (diffDays < 7) return `${diffDays} days ago`;
-    return d.toLocaleDateString([], { month: "short", day: "numeric" });
-  } catch {
-    return "";
-  }
+function formatMoney(value: number): string {
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 function SkeletonLine({
@@ -99,9 +97,15 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
   const [refreshing, setRefreshing] = useState(false);
+  const [currentSessionIdx, setCurrentSessionIdx] = useState(0);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  // Reset pager index when sessions change
+  useEffect(() => {
+    setCurrentSessionIdx(0);
+  }, [dashboard?.activeSessionCount]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -110,12 +114,19 @@ export default function HomeScreen() {
   };
 
   const handleSettings = () => router.push("/settings");
+
   const handleStartNewInventory = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push({ pathname: "/inventory-web", params: { targetPath: "new-count" } });
   };
-  const handleOpenInventory = () => {
+
+  const handleResumeSession = (sessionId: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({ pathname: "/inventory-web", params: { targetPath: `count/${sessionId}` } });
+  };
+
+  const handleViewAll = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push("/inventory-web");
   };
 
@@ -123,9 +134,7 @@ export default function HomeScreen() {
   const businessName = dashboard?.businessName ?? null;
   const locationName = dashboard?.locationName ?? null;
   const activeSessionCount = dashboard?.activeSessionCount ?? 0;
-  const lastInventoryAt = dashboard?.lastInventoryAt ?? null;
-  const varianceItemCount = dashboard?.varianceItemCount ?? 0;
-  const recentSessions: RecentSession[] = dashboard?.recentSessions ?? [];
+  const sessions: RecentSession[] = dashboard?.recentSessions ?? [];
 
   const locationLine =
     businessName && locationName
@@ -133,6 +142,17 @@ export default function HomeScreen() {
       : businessName
       ? businessName
       : null;
+
+  const currentSession = sessions[currentSessionIdx] ?? null;
+
+  const goToPrev = () => {
+    Haptics.selectionAsync();
+    setCurrentSessionIdx((i) => Math.max(0, i - 1));
+  };
+  const goToNext = () => {
+    Haptics.selectionAsync();
+    setCurrentSessionIdx((i) => Math.min(sessions.length - 1, i + 1));
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -160,7 +180,7 @@ export default function HomeScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
-        {/* ── Greeting area (borderless) ── */}
+        {/* ── Greeting area ── */}
         <View style={styles.greetingArea}>
           <Text style={[styles.greetingText, { color: colors.foreground }]}>
             {greeting(userName)} 👋
@@ -174,7 +194,7 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        {/* ── Action card: Start New Inventory ── */}
+        {/* ── Start New Inventory ── */}
         <Pressable
           style={({ pressed }) => [
             styles.actionCardGreen,
@@ -187,9 +207,7 @@ export default function HomeScreen() {
             <Text style={styles.actionIconText}>📋</Text>
           </View>
           <View style={styles.actionContent}>
-            <Text style={[styles.actionTitle, { color: "#14532D" }]}>
-              Start New Inventory
-            </Text>
+            <Text style={[styles.actionTitle, { color: "#14532D" }]}>Start New Inventory</Text>
             <Text style={[styles.actionSubtitle, { color: "#166534" }]}>
               Begin a fresh inventory count
             </Text>
@@ -197,177 +215,145 @@ export default function HomeScreen() {
           <Feather name="chevron-right" size={20} color="#14532D" />
         </Pressable>
 
-        {/* ── Action card: Resume Active Count (conditional) ── */}
-        {dashLoading ? (
-          <View style={[styles.actionCardWhite, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <SkeletonLine width={40} height={40} style={{ borderRadius: 12 }} />
-            <View style={[styles.actionContent, { gap: 6 }]}>
-              <SkeletonLine width="55%" height={15} />
-              <SkeletonLine width="35%" height={12} />
-            </View>
-          </View>
-        ) : activeSessionCount > 0 ? (
-          <Pressable
-            style={({ pressed }) => [
-              styles.actionCardWhite,
-              { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.85 : 1 },
-            ]}
-            onPress={handleOpenInventory}
-            testID="resume-count-button"
-          >
-            <View style={[styles.actionIconWrapWhite, { backgroundColor: "#FEF9C3" }]}>
-              <Feather name="refresh-cw" size={20} color="#92400E" />
-            </View>
-            <View style={styles.actionContent}>
-              <Text style={[styles.actionTitle, { color: colors.foreground }]}>
-                Resume Active Count
-              </Text>
-              <Text style={[styles.actionSubtitle, { color: colors.mutedForeground }]}>
-                {activeSessionCount} Active Session{activeSessionCount === 1 ? "" : "s"}
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
-          </Pressable>
-        ) : null}
-
-        {/* ── Today's Overview ── */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Today's Overview</Text>
+        {/* ── Active Sessions section ── */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+            Active Sessions
+            {!dashLoading && activeSessionCount > 0 ? ` (${activeSessionCount})` : ""}
+          </Text>
+          {!dashLoading && activeSessionCount > 0 && (
+            <Pressable onPress={handleViewAll} hitSlop={8}>
+              <Text style={[styles.viewAllLink, { color: colors.primary }]}>View All</Text>
+            </Pressable>
+          )}
         </View>
 
+        {/* Loading skeleton */}
         {dashLoading ? (
-          <View style={[styles.overviewCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <SkeletonLine width="50%" height={16} />
-            <SkeletonLine width="75%" height={13} style={{ marginTop: 8 }} />
-            <SkeletonLine width="60%" height={13} style={{ marginTop: 6 }} />
+          <View style={[styles.sessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.sessionCardHeader}>
+              <SkeletonLine width="45%" height={16} />
+            </View>
+            <SkeletonLine width="70%" height={13} style={{ marginTop: 6 }} />
+            <View style={[styles.divider, { backgroundColor: colors.border, marginVertical: 14 }]} />
+            <SkeletonLine width="100%" height={13} style={{ marginBottom: 8 }} />
+            <SkeletonLine width="100%" height={13} style={{ marginBottom: 8 }} />
+            <SkeletonLine width="75%" height={13} />
           </View>
-        ) : (
-          <View style={[styles.overviewCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.overviewTitle, { color: colors.foreground }]}>
-              {activeSessionCount} Active Session{activeSessionCount === 1 ? "" : "s"}
+
+        ) : activeSessionCount === 0 ? (
+          /* Empty state */
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+              No active sessions
             </Text>
-            {lastInventoryAt && (
-              <View style={styles.bulletRow}>
-                <View style={[styles.bulletDot, { backgroundColor: colors.mutedForeground }]} />
-                <Text style={[styles.bulletText, { color: colors.mutedForeground }]}>
-                  Last Inventory: {relativeDay(lastInventoryAt)} @ {formatSessionTime(lastInventoryAt)}
-                </Text>
-              </View>
-            )}
-            {varianceItemCount > 0 && (
-              <View style={styles.bulletRow}>
-                <View style={[styles.bulletSquare, { backgroundColor: "#1B4332" }]} />
-                <Text style={[styles.bulletText, { color: "#1B4332", fontWeight: "600" }]}>
-                  Variance Alert: {varianceItemCount} item{varianceItemCount === 1 ? "" : "s"}
-                </Text>
-              </View>
-            )}
-            {!lastInventoryAt && activeSessionCount === 0 && (
-              <Text style={[styles.bulletText, { color: colors.mutedForeground, marginTop: 2 }]}>
-                No inventory sessions yet.
-              </Text>
-            )}
-          </View>
-        )}
-
-        {/* Variance alert card */}
-        {!dashLoading && varianceItemCount > 0 && lastInventoryAt && (
-          <View style={[styles.varianceCard, { borderColor: "#FCD34D", backgroundColor: "#FFFBEB" }]}>
-            <Text style={[styles.overviewTitle, { color: "#92400E" }]}>
-              Variance Alert ⚠
+            <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
+              Tap "Start New Inventory" to begin a count.
             </Text>
-            <View style={styles.bulletRow}>
-              <View style={[styles.bulletDot, { backgroundColor: "#B45309" }]} />
-              <Text style={[styles.bulletText, { color: "#92400E" }]}>
-                Last Inventory: {varianceItemCount} item{varianceItemCount === 1 ? "" : "s"} — {relativeDay(lastInventoryAt)} @ {formatSessionTime(lastInventoryAt)}
-              </Text>
-            </View>
           </View>
-        )}
 
-        {/* ── Recent Counts ── */}
-        {!dashLoading && recentSessions.length > 0 && (
-          <>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Recent Counts</Text>
-              <Pressable onPress={handleOpenInventory} hitSlop={8}>
-                <Text style={[styles.viewAllLink, { color: colors.primary }]}>View All</Text>
-              </Pressable>
-            </View>
-
-            <View style={[styles.recentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              {recentSessions.slice(0, 3).map((session, idx) => (
-                <Pressable
-                  key={session.id}
-                  style={({ pressed }) => [
-                    styles.sessionRow,
-                    idx < Math.min(recentSessions.length, 3) - 1 && {
-                      borderBottomWidth: 1,
-                      borderBottomColor: colors.border,
-                    },
-                    { opacity: pressed ? 0.75 : 1 },
-                  ]}
-                  onPress={handleOpenInventory}
-                >
-                  <View style={styles.sessionRowLeft}>
-                    <View
-                      style={[
-                        styles.sessionStatusDot,
-                        {
-                          backgroundColor:
-                            session.status === "active" ? "#22C55E" : colors.mutedForeground,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.sessionRowContent}>
-                    <Text
-                      style={[styles.sessionRowTitle, { color: colors.foreground }]}
-                      numberOfLines={1}
-                    >
-                      {session.name}{" "}
-                      <Text style={{ color: colors.mutedForeground, fontWeight: "400" }}>
-                        – {session.status === "active" ? "In Progress" : "Completed"}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.sessionRowMeta, { color: colors.mutedForeground }]}>
-                      {relativeDay(session.startedAt)} @ {formatSessionTime(session.startedAt)} ·{" "}
-                      {session.itemsCounted} item{session.itemsCounted === 1 ? "" : "s"} counted
-                    </Text>
-                  </View>
-                  <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
-                </Pressable>
-              ))}
-            </View>
-
-            <Pressable
-              style={({ pressed }) => [styles.viewAllRow, { opacity: pressed ? 0.7 : 1 }]}
-              onPress={handleOpenInventory}
-            >
-              <Text style={[styles.viewAllLink, { color: colors.primary }]}>View All Counts</Text>
-              <Feather name="chevron-right" size={14} color={colors.primary} />
-            </Pressable>
-          </>
-        )}
-
-        {dashLoading && (
-          <View style={{ gap: 14 }}>
-            <View style={styles.sectionHeader}>
-              <SkeletonLine width="35%" height={14} />
-            </View>
-            <View style={[styles.recentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              {[1, 2, 3].map((i) => (
-                <View key={i} style={[styles.sessionRow, i < 3 && { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
-                  <SkeletonLine width={8} height={8} style={{ borderRadius: 4 }} />
-                  <View style={[styles.sessionRowContent, { gap: 6 }]}>
-                    <SkeletonLine width="65%" height={14} />
-                    <SkeletonLine width="45%" height={12} />
-                  </View>
+        ) : currentSession ? (
+          /* Session paging card */
+          <View style={[styles.sessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {/* Header row: date + power badge */}
+            <View style={styles.sessionCardHeader}>
+              <Text style={[styles.sessionCardDate, { color: colors.foreground }]} numberOfLines={1}>
+                {formatSessionName(currentSession.name)}
+              </Text>
+              {currentSession.isPowerSession && (
+                <View style={styles.powerBadge}>
+                  <Text style={styles.powerBadgeText}>★ Power</Text>
                 </View>
-              ))}
+              )}
+            </View>
+
+            {/* Subtitle line */}
+            <Text style={[styles.sessionCardSubtitle, { color: colors.mutedForeground }]}>
+              {locationName ?? businessName ?? "Store"}
+              {" · "}
+              {currentSession.totalItems} item{currentSession.totalItems === 1 ? "" : "s"}
+              {" · "}
+              ${formatMoney(currentSession.totalValue)}
+            </Text>
+
+            {/* Divider */}
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+            {/* Location rows */}
+            {currentSession.locations.length > 0 ? (
+              currentSession.locations.map((loc) => (
+                <View key={loc.id} style={styles.locationRow}>
+                  <Text
+                    style={[styles.locationName, { color: colors.foreground }]}
+                    numberOfLines={1}
+                  >
+                    {loc.name}
+                  </Text>
+                  <Text style={[styles.locationItems, { color: colors.mutedForeground }]}>
+                    {loc.itemCount} item{loc.itemCount === 1 ? "" : "s"}
+                  </Text>
+                  <Text style={[styles.locationValue, { color: colors.foreground }]}>
+                    ${formatMoney(loc.value)}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <Text style={[styles.locationNoData, { color: colors.mutedForeground }]}>
+                No location data yet
+              </Text>
+            )}
+
+            {/* Footer row: Resume button + dot pager */}
+            <View style={styles.sessionCardFooter}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.resumeBtn,
+                  { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+                ]}
+                onPress={() => handleResumeSession(currentSession.id)}
+                testID="resume-session-button"
+              >
+                <Text style={styles.resumeBtnText}>Resume</Text>
+                <Feather name="arrow-right" size={14} color="#fff" />
+              </Pressable>
+
+              {sessions.length > 1 && (
+                <View style={styles.pagerRow}>
+                  <Pressable
+                    onPress={goToPrev}
+                    disabled={currentSessionIdx === 0}
+                    hitSlop={10}
+                    style={{ opacity: currentSessionIdx === 0 ? 0.3 : 1 }}
+                  >
+                    <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
+                  </Pressable>
+                  <View style={styles.dotRow}>
+                    {sessions.map((_, i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.dot,
+                          {
+                            backgroundColor:
+                              i === currentSessionIdx ? colors.primary : colors.border,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  <Pressable
+                    onPress={goToNext}
+                    disabled={currentSessionIdx === sessions.length - 1}
+                    hitSlop={10}
+                    style={{ opacity: currentSessionIdx === sessions.length - 1 ? 0.3 : 1 }}
+                  >
+                    <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
-        )}
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -432,14 +418,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 14,
   },
-  actionCardWhite: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
   actionIconWrapGreen: {
     width: 48,
     height: 48,
@@ -452,13 +430,6 @@ const styles = StyleSheet.create({
     fontSize: 22,
     color: "#14532D",
     fontWeight: "700",
-  },
-  actionIconWrapWhite: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
   },
   actionContent: {
     flex: 1,
@@ -474,10 +445,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
   },
 
-  sectionHeader: {
-    marginTop: 4,
-    marginBottom: 2,
-  },
   sectionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -496,92 +463,135 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
-  overviewCard: {
+  // Session paging card
+  sessionCard: {
     borderRadius: 14,
     borderWidth: 1,
     padding: 16,
-    gap: 8,
+    gap: 0,
   },
-  overviewTitle: {
-    fontSize: 15,
+  sessionCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  sessionCardDate: {
+    fontSize: 16,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
-    marginBottom: 2,
+    flex: 1,
+    marginRight: 8,
   },
-  bulletRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  powerBadge: {
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1,
+    borderColor: "#FCD34D",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  bulletDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    flexShrink: 0,
+  powerBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#92400E",
   },
-  bulletSquare: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-    flexShrink: 0,
-  },
-  bulletText: {
+  sessionCardSubtitle: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
-    flex: 1,
-    lineHeight: 18,
+    marginBottom: 12,
+    lineHeight: 19,
+  },
+  divider: {
+    height: 1,
+    marginBottom: 12,
   },
 
-  varianceCard: {
-    borderRadius: 14,
-    borderWidth: 1.5,
-    padding: 16,
-    gap: 8,
-  },
-
-  recentCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  sessionRow: {
+  // Location rows
+  locationRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
+    paddingVertical: 5,
   },
-  sessionRowLeft: {
-    alignItems: "center",
-    justifyContent: "center",
-    width: 12,
-  },
-  sessionStatusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  sessionRowContent: {
+  locationName: {
     flex: 1,
-    gap: 3,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 20,
   },
-  sessionRowTitle: {
+  locationItems: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    width: 72,
+    textAlign: "right",
+  },
+  locationValue: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+    width: 80,
+    textAlign: "right",
+  },
+  locationNoData: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    paddingVertical: 8,
+  },
+
+  // Footer: Resume + pager
+  sessionCardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 14,
+    gap: 12,
+  },
+  resumeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  resumeBtnText: {
     fontSize: 14,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
-    lineHeight: 20,
+    color: "#fff",
   },
-  sessionRowMeta: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 17,
-  },
-
-  viewAllRow: {
+  pagerRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 4,
-    paddingVertical: 4,
+    gap: 8,
+  },
+  dotRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+
+  // Empty state
+  emptyCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 20,
+    gap: 6,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
   },
 });
