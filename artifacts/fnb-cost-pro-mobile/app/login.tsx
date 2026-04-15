@@ -1,8 +1,9 @@
 import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -15,16 +16,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
-import { useColors } from "@/hooks/useColors";
+import { useBackgroundImages } from "@/hooks/useBackgroundImages";
 
 const logo = require("../assets/images/fnb-logo.png");
 
 const FORGOT_PASSWORD_URL = "https://app.fnbcostpro.com/forgot-password";
+const CYCLE_MS = 6000;
+const FADE_MS = 1500;
 
 export default function LoginScreen() {
-  const colors = useColors();
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
+  const { images } = useBackgroundImages();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,8 +35,40 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const [displayIdx, setDisplayIdx] = useState(0);
+  const [incomingIdx, setIncomingIdx] = useState<number | null>(null);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const displayIdxRef = useRef(0);
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    if (images.length <= 1) return;
+
+    const interval = setInterval(() => {
+      const next = (displayIdxRef.current + 1) % images.length;
+      setIncomingIdx(next);
+      fadeAnim.setValue(0);
+
+      animRef.current = Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: FADE_MS,
+        useNativeDriver: true,
+      });
+      animRef.current.start(({ finished }) => {
+        if (finished) {
+          displayIdxRef.current = next;
+          setDisplayIdx(next);
+          setIncomingIdx(null);
+          fadeAnim.setValue(0);
+        }
+      });
+    }, CYCLE_MS);
+
+    return () => {
+      clearInterval(interval);
+      animRef.current?.stop();
+    };
+  }, [images.length, fadeAnim]);
 
   const handleLogin = async () => {
     const trimmedEmail = email.trim();
@@ -45,12 +80,10 @@ export default function LoginScreen() {
       setError("Please enter your password.");
       return;
     }
-
     setError(null);
     setIsLoading(true);
     try {
       await login(trimmedEmail, password);
-      // AuthGate in _layout.tsx detects the user state change and redirects automatically
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed. Please try again.");
     } finally {
@@ -58,57 +91,72 @@ export default function LoginScreen() {
     }
   };
 
-  const handleForgotPassword = () => {
-    Linking.openURL(FORGOT_PASSWORD_URL);
-  };
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const displayUrl = images[displayIdx]?.url ?? null;
+  const incomingUrl = incomingIdx !== null ? (images[incomingIdx]?.url ?? null) : null;
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: topPad + 24, paddingBottom: bottomPad + 24 },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+    <View style={styles.root}>
+      {displayUrl ? (
+        <Image
+          source={{ uri: displayUrl }}
+          style={StyleSheet.absoluteFillObject}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={[StyleSheet.absoluteFillObject, styles.bgFallback]} />
+      )}
+
+      {incomingUrl ? (
+        <Animated.Image
+          source={{ uri: incomingUrl }}
+          style={[StyleSheet.absoluteFillObject, { opacity: fadeAnim }]}
+          resizeMode="cover"
+        />
+      ) : null}
+
+      <View style={[StyleSheet.absoluteFillObject, styles.overlay]} />
+
+      <KeyboardAvoidingView
+        style={styles.content}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={0}
       >
-        <View style={styles.logoWrap}>
-          <View style={styles.logoBg}>
-            <Image source={logo} style={styles.logo} resizeMode="contain" />
+        <View style={[styles.hero, { paddingTop: topPad + 20 }]}>
+          <Image source={logo} style={styles.logo} resizeMode="contain" />
+          <View style={styles.heroTextWrap}>
+            <Text style={styles.heroTitle}>{"Smart Inventory\nStarts Here"}</Text>
+            <Text style={styles.heroSubtitle}>
+              Track, count, and optimize in real time
+            </Text>
           </View>
         </View>
 
-        <Text style={[styles.title, { color: colors.foreground }]}>
-          Sign in
-        </Text>
-        <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          Use your FNB Cost Pro account
-        </Text>
+        <ScrollView
+          style={styles.card}
+          contentContainerStyle={[
+            styles.cardContent,
+            { paddingBottom: bottomPad + 20 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <Text style={styles.cardTitle}>Sign In</Text>
 
-        <View style={styles.form}>
           <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>
-              Email
-            </Text>
+            <Text style={styles.label}>Email</Text>
             <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.muted,
-                  borderColor: colors.border,
-                  color: colors.foreground,
-                },
-              ]}
+              style={styles.input}
               value={email}
               onChangeText={(t) => {
                 setEmail(t);
                 if (error) setError(null);
               }}
               placeholder="you@example.com"
-              placeholderTextColor={colors.mutedForeground}
+              placeholderTextColor="#94A3B8"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
@@ -119,27 +167,17 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>
-              Password
-            </Text>
+            <Text style={styles.label}>Password</Text>
             <View style={styles.passwordWrap}>
               <TextInput
-                style={[
-                  styles.input,
-                  styles.passwordInput,
-                  {
-                    backgroundColor: colors.muted,
-                    borderColor: colors.border,
-                    color: colors.foreground,
-                  },
-                ]}
+                style={[styles.input, styles.passwordInput]}
                 value={password}
                 onChangeText={(t) => {
                   setPassword(t);
                   if (error) setError(null);
                 }}
                 placeholder="••••••••"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor="#94A3B8"
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -156,16 +194,14 @@ export default function LoginScreen() {
                 <Feather
                   name={showPassword ? "eye-off" : "eye"}
                   size={18}
-                  color={colors.mutedForeground}
+                  color="#94A3B8"
                 />
               </Pressable>
             </View>
           </View>
 
           {error ? (
-            <View
-              style={[styles.errorBox, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}
-            >
+            <View style={styles.errorBox}>
               <Feather name="alert-circle" size={15} color="#DC2626" />
               <Text style={styles.errorText}>{error}</Text>
             </View>
@@ -174,80 +210,91 @@ export default function LoginScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.loginBtn,
-              {
-                backgroundColor: isLoading
-                  ? colors.primary + "99"
-                  : colors.primary,
-                opacity: pressed ? 0.88 : 1,
-              },
+              { opacity: pressed || isLoading ? 0.88 : 1 },
             ]}
             onPress={handleLogin}
             disabled={isLoading}
             testID="login-button"
           >
             {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <Text style={[styles.loginBtnText, { color: colors.primaryForeground }]}>
-                Sign In
-              </Text>
+              <Text style={styles.loginBtnText}>Sign In</Text>
             )}
           </Pressable>
 
           <Pressable
             style={({ pressed }) => [styles.forgotBtn, { opacity: pressed ? 0.6 : 1 }]}
-            onPress={handleForgotPassword}
+            onPress={() => Linking.openURL(FORGOT_PASSWORD_URL)}
             testID="forgot-password-button"
           >
-            <Text style={[styles.forgotText, { color: colors.primary }]}>
-              Forgot password?
-            </Text>
+            <Text style={styles.forgotText}>Forgot password?</Text>
           </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: "#1B4332",
   },
-  scrollContent: {
-    padding: 24,
-    alignItems: "stretch",
-    gap: 8,
+  bgFallback: {
+    backgroundColor: "#1B4332",
   },
-  logoWrap: {
-    alignItems: "center",
-    marginBottom: 16,
+  overlay: {
+    backgroundColor: "rgba(0, 0, 0, 0.54)",
   },
-  logoBg: {
-    backgroundColor: "#0A0A0A",
-    borderRadius: 20,
+  content: {
+    flex: 1,
+  },
+  hero: {
+    flex: 1,
     paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingBottom: 36,
+    justifyContent: "space-between",
   },
   logo: {
-    width: 180,
-    height: 60,
+    width: 150,
+    height: 48,
   },
-  title: {
-    fontSize: 26,
+  heroTextWrap: {
+    gap: 10,
+  },
+  heroTitle: {
+    fontSize: 34,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
-    textAlign: "center",
-    marginTop: 8,
+    color: "#ffffff",
+    lineHeight: 42,
+    letterSpacing: -0.5,
   },
-  subtitle: {
-    fontSize: 14,
+  heroSubtitle: {
+    fontSize: 15,
     fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    marginBottom: 16,
+    color: "rgba(255,255,255,0.78)",
+    lineHeight: 22,
   },
-  form: {
+  card: {
+    backgroundColor: "#ffffff",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    flexShrink: 0,
+  },
+  cardContent: {
+    paddingTop: 28,
+    paddingHorizontal: 28,
     gap: 16,
-    marginTop: 8,
+  },
+  cardTitle: {
+    fontSize: 22,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#0F172A",
+    marginBottom: 4,
+    textAlign: "center",
   },
   field: {
     gap: 6,
@@ -256,14 +303,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
+    color: "#374151",
   },
   input: {
     borderRadius: 10,
     borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
+    color: "#0F172A",
   },
   passwordWrap: {
     position: "relative",
@@ -283,7 +334,9 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
     borderWidth: 1,
+    borderColor: "#FECACA",
     borderRadius: 10,
+    backgroundColor: "#FEF2F2",
     padding: 12,
   },
   errorText: {
@@ -298,20 +351,23 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 16,
     borderRadius: 12,
-    marginTop: 4,
+    backgroundColor: "#1B4332",
     minHeight: 52,
+    marginTop: 4,
   },
   loginBtnText: {
     fontSize: 16,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
+    color: "#ffffff",
   },
   forgotBtn: {
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   forgotText: {
     fontSize: 14,
     fontFamily: "Inter_500Medium",
+    color: "#1B4332",
   },
 });
