@@ -19,14 +19,27 @@ export function useBackgroundImages() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: unknown) => {
         if (!mounted) return;
-        if (
-          data &&
-          typeof data === "object" &&
-          "images" in data &&
-          Array.isArray((data as { images: unknown }).images)
-        ) {
-          setImages((data as { images: BackgroundImage[] }).images);
-        }
+        const raw: unknown[] = (() => {
+          if (!data) return [];
+          if (Array.isArray(data)) return data;
+          if (
+            typeof data === "object" &&
+            "images" in data &&
+            Array.isArray((data as { images: unknown }).images)
+          ) {
+            return (data as { images: unknown[] }).images;
+          }
+          return [];
+        })();
+        const valid = raw.filter(
+          (item): item is BackgroundImage =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as { url?: unknown }).url === "string" &&
+            (item as { url: string }).url.length > 0 &&
+            typeof (item as { id?: unknown }).id === "string"
+        );
+        setImages(valid);
       })
       .catch(() => {
         // silent failure — no backgrounds, solid fallback shows
