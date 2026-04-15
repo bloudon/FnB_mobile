@@ -87,7 +87,7 @@ router.get("/dashboard", requireAuth, async (req, res) => {
 
   if (latestCompleted) {
     const [varianceRow] = await db
-      .select({ count: sql<number>`CAST(COUNT(*) AS INT)` })
+      .select({ count: sql<number>`CAST(COUNT(DISTINCT ${sessionCountLines.inventoryItemId}) AS INT)` })
       .from(sessionCountLines)
       .innerJoin(inventoryItems, eq(inventoryItems.id, sessionCountLines.inventoryItemId))
       .where(and(

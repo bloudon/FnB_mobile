@@ -180,7 +180,7 @@ export default function HomeScreen() {
           testID="start-inventory-button"
         >
           <View style={styles.actionIconWrapGreen}>
-            <Text style={styles.actionIconText}>✓</Text>
+            <Text style={styles.actionIconText}>📋</Text>
           </View>
           <View style={styles.actionContent}>
             <Text style={[styles.actionTitle, { color: "#14532D" }]}>
