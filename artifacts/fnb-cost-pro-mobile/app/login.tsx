@@ -150,13 +150,11 @@ export default function LoginScreen() {
         >
         <ScrollView
           style={styles.card}
-          contentContainerStyle={[
-            styles.cardContent,
-            { paddingBottom: bottomPad + 20 },
-          ]}
+          contentContainerStyle={styles.cardContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={false}
+          scrollEnabled={false}
         >
           <Text style={styles.cardTitle}>Sign In</Text>
 
@@ -246,6 +244,7 @@ export default function LoginScreen() {
           </Pressable>
         </ScrollView>
         </LinearGradient>
+        <View style={{ height: screenHeight * 0.12 }} />
       </KeyboardAvoidingView>
     </View>
   );
@@ -301,16 +300,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   cardContent: {
-    paddingTop: 28,
-    paddingHorizontal: 28,
-    gap: 16,
+    paddingTop: 20,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
+    gap: 12,
   },
   cardTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
     color: "#0F172A",
-    marginBottom: 4,
+    marginBottom: 2,
     textAlign: "center",
   },
   field: {
