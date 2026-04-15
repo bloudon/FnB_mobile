@@ -263,7 +263,7 @@ export default function InventoryWebScreen() {
           onPress={handleScan}
           testID="inventory-scan-btn-fab"
         >
-          <Feather name="camera" size={24} color="#fff" />
+          <Text style={styles.fabIcon}>📷</Text>
         </Pressable>
       )}
     </View>
@@ -363,5 +363,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
+  },
+  fabIcon: {
+    fontSize: 24,
+    lineHeight: 30,
   },
 });
