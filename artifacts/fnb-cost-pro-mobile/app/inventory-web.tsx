@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router, useFocusEffect, useNavigation } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -33,6 +33,7 @@ export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
   const { getToken } = useAuth();
   const navigation = useNavigation();
+  const { targetPath } = useLocalSearchParams<{ targetPath?: string }>();
   const {
     backendUrl,
     selectedSessionId,
@@ -186,8 +187,11 @@ export default function InventoryWebScreen() {
     );
   }
 
+  const baseWebUrl = targetPath
+    ? `https://app.fnbcostpro.com/${targetPath}?embedded=true`
+    : INVENTORY_URL;
   const webViewUri = mobileToken
-    ? `${INVENTORY_URL}&mobileToken=${encodeURIComponent(mobileToken)}`
+    ? `${baseWebUrl}&mobileToken=${encodeURIComponent(mobileToken)}`
     : null;
 
   return (

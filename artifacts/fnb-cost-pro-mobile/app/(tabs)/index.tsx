@@ -110,6 +110,10 @@ export default function HomeScreen() {
   };
 
   const handleSettings = () => router.push("/settings");
+  const handleStartNewInventory = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({ pathname: "/inventory-web", params: { targetPath: "new-count" } });
+  };
   const handleOpenInventory = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push("/inventory-web");
@@ -176,7 +180,7 @@ export default function HomeScreen() {
             styles.actionCardGreen,
             { opacity: pressed ? 0.85 : 1 },
           ]}
-          onPress={handleOpenInventory}
+          onPress={handleStartNewInventory}
           testID="start-inventory-button"
         >
           <View style={styles.actionIconWrapGreen}>
