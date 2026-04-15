@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 const BG_IMAGES_URL = "https://app.fnbcostpro.com/api/mobile/background-images";
+const BASE_URL = "https://app.fnbcostpro.com";
 
 export interface BackgroundImage {
   id: string;
@@ -31,14 +32,19 @@ export function useBackgroundImages() {
           }
           return [];
         })();
-        const valid = raw.filter(
-          (item): item is BackgroundImage =>
-            typeof item === "object" &&
-            item !== null &&
-            typeof (item as { url?: unknown }).url === "string" &&
-            (item as { url: string }).url.length > 0 &&
-            typeof (item as { id?: unknown }).id === "string"
-        );
+        const valid = raw
+          .filter(
+            (item): item is BackgroundImage =>
+              typeof item === "object" &&
+              item !== null &&
+              typeof (item as { url?: unknown }).url === "string" &&
+              (item as { url: string }).url.length > 0 &&
+              typeof (item as { id?: unknown }).id === "string"
+          )
+          .map((item) => ({
+            ...item,
+            url: item.url.startsWith("http") ? item.url : `${BASE_URL}${item.url}`,
+          }));
         setImages(valid);
       })
       .catch(() => {
