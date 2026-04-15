@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Linking from "expo-linking";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -95,7 +96,7 @@ export default function LoginScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const screenHeight = Dimensions.get("window").height;
-  const cardMaxHeight = screenHeight * 0.47;
+  const cardMaxHeight = screenHeight * 0.43;
 
   const displayUrl = images[displayIdx]?.url ?? null;
   const incomingUrl = incomingIdx !== null ? (images[incomingIdx]?.url ?? null) : null;
@@ -137,7 +138,16 @@ export default function LoginScreen() {
           </View>
         </View>
 
-        <View style={[styles.cardOuter, { height: cardMaxHeight }]}>
+        <LinearGradient
+          colors={[
+            "rgba(255,255,255,0.97)",
+            "rgba(255,255,255,0.95)",
+            "rgba(255,255,255,0.6)",
+            "rgba(255,255,255,0.0)",
+          ]}
+          locations={[0, 0.55, 0.82, 1]}
+          style={[styles.cardOuter, { height: cardMaxHeight }]}
+        >
         <ScrollView
           style={styles.card}
           contentContainerStyle={[
@@ -235,7 +245,7 @@ export default function LoginScreen() {
             <Text style={styles.forgotText}>Forgot password?</Text>
           </Pressable>
         </ScrollView>
-        </View>
+        </LinearGradient>
       </KeyboardAvoidingView>
     </View>
   );
@@ -283,7 +293,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   cardOuter: {
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: "hidden",
