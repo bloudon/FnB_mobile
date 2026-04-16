@@ -88,6 +88,22 @@ function unwrap(json: unknown): Record<string, unknown> {
   return {};
 }
 
+// Mirrors the unwrapItems logic in useSessionInventory — handles all known
+// response envelope shapes from the production and local-dev APIs.
+function unwrapInventoryItems(json: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(json)) return json as Array<Record<string, unknown>>;
+  if (json !== null && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as Array<Record<string, unknown>>;
+    if (Array.isArray(obj.data)) return obj.data as Array<Record<string, unknown>>;
+    if (obj.data !== null && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+      const inner = obj.data as Record<string, unknown>;
+      if (Array.isArray(inner.items)) return inner.items as Array<Record<string, unknown>>;
+    }
+  }
+  return [];
+}
+
 export function useDashboard() {
   const { getToken, updateName } = useAuth();
   const { backendUrl, selectedLocationId } = useScan();
@@ -170,17 +186,18 @@ export function useDashboard() {
       const recentSessions: RecentSession[] = activeSessions.map((s, i) => {
         const detail = unwrap(detailResults[i]);
 
-        // Build a map of locationId → number of counted items from inventory
+        // Build a map of locationId → number of counted items from inventory.
+        // Uses unwrapInventoryItems to handle all known response envelope shapes,
+        // and reads both camelCase and snake_case field names to match production
+        // and local-dev API responses.
         const countedByLocation = new Map<string, number>();
-        const inventoryRaw = inventoryResults[i];
-        if (Array.isArray(inventoryRaw)) {
-          for (const item of inventoryRaw as Array<Record<string, unknown>>) {
-            const locId = item.locationId as string | null | undefined;
-            if (!locId) continue;
-            const count = num(item.currentCount);
-            if (count > 0) {
-              countedByLocation.set(locId, (countedByLocation.get(locId) ?? 0) + 1);
-            }
+        const inventoryItems = unwrapInventoryItems(inventoryResults[i]);
+        for (const item of inventoryItems) {
+          const locId = str(item.locationId ?? item.location_id);
+          if (!locId) continue;
+          const count = num(item.currentCount ?? item.current_count ?? item.count ?? item.quantity);
+          if (count > 0) {
+            countedByLocation.set(locId, (countedByLocation.get(locId) ?? 0) + 1);
           }
         }
 
