@@ -94,29 +94,46 @@ function normalizeSessionDetail(
     if (count > 0) {
       totalCountedFromInventory += 1;
 
+      // Use the same broad fallbacks as useSessionInventory so manually-entered
+      // items that arrive without a proper ID (but do have a name) are still counted.
       const locId = str(item.locationId ?? item.location_id);
+      const locName = str(item.locationName ?? item.location_name ?? item.location);
       if (locId) {
         countedByLocation.set(locId, (countedByLocation.get(locId) ?? 0) + 1);
+      } else if (locName) {
+        countedByLocation.set(locName, (countedByLocation.get(locName) ?? 0) + 1);
       }
 
       const catId = str(item.categoryId ?? item.category_id);
+      const catName = str(item.categoryName ?? item.category_name ?? item.category);
       if (catId) {
         countedByCategory.set(catId, (countedByCategory.get(catId) ?? 0) + 1);
+      } else if (catName) {
+        countedByCategory.set(catName, (countedByCategory.get(catName) ?? 0) + 1);
       }
     }
   }
 
+  // When inventory data is available, always prefer client-computed counts.
+  // Match by ID first, then fall back to name so that items without a proper
+  // categoryId/locationId (common for manually-entered items) still contribute.
+  const hasInventory = inventoryItems.length > 0;
+
   const categories = Array.isArray(raw.categories)
     ? (raw.categories as Record<string, unknown>[]).map((c) => {
         const id = str(c.id);
-        return normalizeGroup(c, countedByCategory.size > 0 ? (countedByCategory.get(id) ?? 0) : undefined) as SessionCategory;
+        const name = str(c.name);
+        const counted = countedByCategory.get(id) ?? countedByCategory.get(name);
+        return normalizeGroup(c, hasInventory ? (counted ?? 0) : undefined) as SessionCategory;
       })
     : [];
 
   const locations = Array.isArray(raw.locations)
     ? (raw.locations as Record<string, unknown>[]).map((l) => {
         const id = str(l.id);
-        return normalizeGroup(l, countedByLocation.size > 0 ? (countedByLocation.get(id) ?? 0) : undefined) as SessionLocation;
+        const name = str(l.name);
+        const counted = countedByLocation.get(id) ?? countedByLocation.get(name);
+        return normalizeGroup(l, hasInventory ? (counted ?? 0) : undefined) as SessionLocation;
       })
     : [];
 
