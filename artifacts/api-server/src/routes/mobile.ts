@@ -667,19 +667,113 @@ router.post(
   }
 );
 
-router.post("/catch-weight-scan", requireAuth, upload.array("image", 5), (_req, res) => {
-  res.json({
-    netWeight: 14.32,
-    weightUnit: "lb",
-    packageCount: 1,
-    confidence: "high",
-    rawText: "Net Wt 14.32 lb",
-  });
+const CatchWeightScanBodySchema = z.object({
+  mode: z.enum(["catchWeight"]).optional(),
 });
+
+const ApplyScanSchema = z.object({
+  lineId: z.string().uuid("lineId must be a valid UUID"),
+  weight: z.number().positive("weight must be a positive number"),
+});
+
+router.post(
+  "/catch-weight-scan",
+  requireAuth,
+  upload.array("image", 5),
+  async (req, res) => {
+    const bodyParsed = CatchWeightScanBodySchema.safeParse(req.body);
+    if (!bodyParsed.success) {
+      res.status(400).json({ error: bodyParsed.error.issues[0]?.message ?? "Invalid request body" });
+      return;
+    }
+
+    const files = req.files as Express.Multer.File[] | undefined;
+    if (!files || files.length === 0) {
+      res.status(400).json({ error: "At least one image is required." });
+      return;
+    }
+
+    const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = files.map((file) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
+        detail: "high" as const,
+      },
+    }));
+
+    const userText = `Please read the net weight from ${files.length === 1 ? "this label" : "these labels"}.`;
+    const openai = buildOpenAIClient();
+
+    let rawContent: string;
+    try {
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        max_tokens: 512,
+        messages: [
+          { role: "system", content: CATCH_WEIGHT_SYSTEM_PROMPT },
+          {
+            role: "user",
+            content: [{ type: "text", text: userText }, ...imageMessages],
+          },
+        ],
+      });
+      rawContent = completion.choices[0]?.message?.content ?? "";
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "GPT-4o request failed";
+      res.status(502).json({ error: message });
+      return;
+    }
+
+    const jsonStr = rawContent
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonStr);
+    } catch {
+      res.status(200).json({
+        netWeight: null,
+        weightUnit: "lb",
+        packageCount: files.length,
+        confidence: "none",
+        rawText: rawContent,
+      });
+      return;
+    }
+
+    const obj = parsed as Record<string, unknown>;
+    const rawWeight = obj["netWeight"];
+    const netWeight: number | null =
+      typeof rawWeight === "number" && isFinite(rawWeight) && rawWeight > 0
+        ? rawWeight
+        : null;
+    const rawConf = obj["confidence"];
+    const confidence: "high" | "low" | "none" =
+      rawConf === "high" || rawConf === "low" ? rawConf : "none";
+    const weightUnit = typeof obj["unit"] === "string" ? obj["unit"] : "lb";
+
+    res.json({
+      netWeight,
+      weightUnit,
+      packageCount: files.length,
+      confidence,
+      rawText: jsonStr,
+    });
+  }
+);
 
 router.post("/sessions/:sessionId/apply-scan", requireAuth, async (req, res) => {
   const { sessionId } = req.params;
   const companyId = req.user!.companyId;
+
+  const parsed = ApplyScanSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
+    return;
+  }
+  const { lineId: inventoryItemId, weight } = parsed.data;
 
   const session = await db.query.sessions.findFirst({
     where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
@@ -690,11 +784,38 @@ router.post("/sessions/:sessionId/apply-scan", requireAuth, async (req, res) => 
     return;
   }
 
+  const item = await db.query.inventoryItems.findFirst({
+    where: and(
+      eq(inventoryItems.id, inventoryItemId),
+      eq(inventoryItems.companyId, companyId)
+    ),
+  });
+
+  if (!item) {
+    res.status(404).json({ error: "Inventory item not found" });
+    return;
+  }
+
+  const [line] = await db
+    .insert(sessionCountLines)
+    .values({
+      sessionId,
+      inventoryItemId,
+      currentCount: String(weight),
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [sessionCountLines.sessionId, sessionCountLines.inventoryItemId],
+      set: {
+        currentCount: String(weight),
+        updatedAt: new Date(),
+      },
+    })
+    .returning();
+
   res.json({
     updated: true,
-    lines: [
-      { lineId: "stub-line-1", newQty: 14.32 },
-    ],
+    lines: [{ lineId: inventoryItemId, newQty: Number(line.currentCount) }],
   });
 });
 
