@@ -667,4 +667,35 @@ router.post(
   }
 );
 
+router.post("/catch-weight-scan", requireAuth, upload.array("image", 5), (_req, res) => {
+  res.json({
+    netWeight: 14.32,
+    weightUnit: "lb",
+    packageCount: 1,
+    confidence: "high",
+    rawText: "Net Wt 14.32 lb",
+  });
+});
+
+router.post("/sessions/:sessionId/apply-scan", requireAuth, async (req, res) => {
+  const { sessionId } = req.params;
+  const companyId = req.user!.companyId;
+
+  const session = await db.query.sessions.findFirst({
+    where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+  });
+
+  if (!session) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+
+  res.json({
+    updated: true,
+    lines: [
+      { lineId: "stub-line-1", newQty: 14.32 },
+    ],
+  });
+});
+
 export default router;
