@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
@@ -18,6 +19,13 @@ import { useColors } from "@/hooks/useColors";
 
 const DEFAULT_URL = "https://app.fnbcostpro.com";
 const DEBOUNCE_MS = 600;
+
+function getDevUrl(): string | null {
+  if (__DEV__ && Platform.OS === "web" && typeof window !== "undefined") {
+    return window.location.origin;
+  }
+  return null;
+}
 
 function initials(name?: string | null, email?: string | null): string {
   if (name?.trim()) {
@@ -194,6 +202,43 @@ export default function SettingsScreen() {
           Reset to Default
         </Text>
       </Pressable>
+
+      {__DEV__ && getDevUrl() ? (
+        <Pressable
+          style={({ pressed }) => [
+            styles.resetBtn,
+            {
+              borderColor: colors.primary,
+              backgroundColor: colors.secondary,
+              opacity: pressed ? 0.75 : 1,
+            },
+          ]}
+          onPress={() => {
+            const devUrl = getDevUrl();
+            if (!devUrl) return;
+            Alert.alert(
+              "Switch to Dev Server",
+              `Point the app at the local dev server?\n${devUrl}`,
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Switch",
+                  onPress: async () => {
+                    if (debounceRef.current) clearTimeout(debounceRef.current);
+                    setInputValue(devUrl);
+                    await persistUrl(devUrl);
+                  },
+                },
+              ]
+            );
+          }}
+        >
+          <Feather name="zap" size={16} color={colors.primary} />
+          <Text style={[styles.resetBtnText, { color: colors.primary }]}>
+            Reset to Dev Server
+          </Text>
+        </Pressable>
+      ) : null}
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>

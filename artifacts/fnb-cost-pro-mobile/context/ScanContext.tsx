@@ -9,6 +9,7 @@ function getDefaultUrl(): string {
   return "https://app.fnbcostpro.com";
 }
 
+const PROD_URL = "https://app.fnbcostpro.com";
 const DEFAULT_URL = getDefaultUrl();
 const URL_STORAGE_KEY = "fnb_backend_url";
 const URL_STORAGE_KEY_LEGACY = "@fnb_backend_url";
@@ -90,12 +91,19 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       try {
         const stored = await AsyncStorage.getItem(URL_STORAGE_KEY);
         if (stored) {
-          setBackendUrlState(stored);
+          if (__DEV__ && stored === PROD_URL) {
+            // In dev mode, ignore a previously saved production URL so the
+            // local dev server is used instead of accidentally hitting prod.
+          } else {
+            setBackendUrlState(stored);
+          }
         } else {
           const legacy = await AsyncStorage.getItem(URL_STORAGE_KEY_LEGACY);
           if (legacy) {
-            setBackendUrlState(legacy);
-            await AsyncStorage.setItem(URL_STORAGE_KEY, legacy);
+            if (!(__DEV__ && legacy === PROD_URL)) {
+              setBackendUrlState(legacy);
+              await AsyncStorage.setItem(URL_STORAGE_KEY, legacy);
+            }
           }
         }
       } catch {
