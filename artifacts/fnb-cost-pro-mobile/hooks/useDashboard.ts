@@ -34,24 +34,49 @@ export interface DashboardData {
   recentSessions: RecentSession[];
 }
 
-interface RawSessionLocation {
-  id: string;
-  name: string;
-  itemCount?: number;
-  countedItems?: number;
-  value?: number;
-}
-
 interface ActiveSessionRaw {
   id: string;
   name: string;
   startedAt: string;
   isPowerSession?: boolean;
   scanCount?: number;
-  totalItems?: number;
-  totalValue?: number;
-  locations?: RawSessionLocation[];
   completedAt?: string | null;
+}
+
+function num(v: unknown, fallback = 0): number {
+  if (typeof v === "number") return isNaN(v) ? fallback : v;
+  if (typeof v === "string") { const n = parseFloat(v); return isNaN(n) ? fallback : n; }
+  return fallback;
+}
+
+function str(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : fallback;
+}
+
+function normalizeLocations(raw: unknown[]): SessionLocation[] {
+  return raw
+    .filter((l) => l !== null && typeof l === "object")
+    .map((l) => {
+      const loc = l as Record<string, unknown>;
+      return {
+        id: str(loc.id),
+        name: str(loc.name),
+        itemCount: num(loc.itemCount ?? loc.item_count ?? loc.count),
+        countedItems: num(loc.countedItems ?? loc.counted_items),
+        value: num(loc.value ?? loc.totalValue ?? loc.total_value),
+      };
+    });
+}
+
+function unwrap(json: unknown): Record<string, unknown> {
+  if (json !== null && typeof json === "object" && !Array.isArray(json)) {
+    const obj = json as Record<string, unknown>;
+    if (typeof obj.data === "object" && obj.data !== null && !Array.isArray(obj.data)) {
+      return obj.data as Record<string, unknown>;
+    }
+    return obj;
+  }
+  return {};
 }
 
 export function useDashboard() {
@@ -98,7 +123,6 @@ export function useDashboard() {
         setError("Could not load dashboard.");
       }
 
-      // API returns sessions ordered newest → oldest — no client sort needed
       let activeSessions: ActiveSessionRaw[] = [];
       if (sessionsRes?.ok) {
         const sessionsJson = await sessionsRes.json();
@@ -107,26 +131,37 @@ export function useDashboard() {
         }
       }
 
-      const recentSessions: RecentSession[] = activeSessions.map((s) => ({
-        id: s.id,
-        name: s.name,
-        status: "active" as const,
-        startedAt: s.startedAt,
-        completedAt: s.completedAt ?? null,
-        isPowerSession: s.isPowerSession ?? false,
-        scanCount: s.scanCount ?? 0,
-        totalItems: s.totalItems ?? 0,
-        totalValue: s.totalValue ?? 0,
-        locations: Array.isArray(s.locations)
-          ? s.locations.map((l) => ({
-              id: l.id,
-              name: l.name,
-              itemCount: l.itemCount ?? 0,
-              countedItems: l.countedItems ?? 0,
-              value: l.value ?? 0,
-            }))
-          : [],
-      }));
+      // Fetch full detail for each active session in parallel so we get
+      // locations with countedItems, totalItems, and totalValue — the
+      // /sessions/active list endpoint only returns basic fields.
+      const detailResults = await Promise.all(
+        activeSessions.map((s) =>
+          fetch(`${backendUrl}/api/mobile/sessions/${s.id}`, {
+            headers: authHeader,
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        )
+      );
+
+      const recentSessions: RecentSession[] = activeSessions.map((s, i) => {
+        const detail = unwrap(detailResults[i]);
+        const locations = Array.isArray(detail.locations)
+          ? normalizeLocations(detail.locations as unknown[])
+          : [];
+        return {
+          id: s.id,
+          name: s.name,
+          status: "active" as const,
+          startedAt: s.startedAt,
+          completedAt: s.completedAt ?? null,
+          isPowerSession: s.isPowerSession ?? false,
+          scanCount: s.scanCount ?? 0,
+          totalItems: num(detail.totalItems ?? detail.total_items),
+          totalValue: num(detail.totalValue ?? detail.total_value),
+          locations,
+        };
+      });
 
       setData({
         businessName,
