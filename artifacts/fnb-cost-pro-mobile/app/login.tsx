@@ -271,8 +271,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   logo: {
-    width: 200,
-    height: 66,
+    width: 300,
+    height: 100,
     alignSelf: "center",
   },
   heroTextWrap: {
