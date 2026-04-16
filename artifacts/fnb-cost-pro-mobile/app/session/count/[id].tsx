@@ -24,6 +24,7 @@ import { useColors } from "@/hooks/useColors";
 import { useSessionInventory, InventoryItem, InventorySection } from "@/hooks/useSessionInventory";
 import { useUpdateItemCount } from "@/hooks/useUpdateItemCount";
 import { useScan } from "@/context/ScanContext";
+import CatchWeightScanModal from "@/components/CatchWeightScanModal";
 
 interface ItemRowProps {
   item: InventoryItem;
@@ -141,11 +142,8 @@ export default function CountScreen() {
     setSelectedItemName,
     setScanCategoryId,
     setScanLocationId,
-    setSelectedItemIsCatchWeight,
-    setSelectedItemCurrentCount,
-    setSelectedSessionId,
-    clearCatchWeightEntries,
   } = useScan();
+  const [cwModalItem, setCwModalItem] = useState<InventoryItem | null>(null);
   const {
     id,
     sessionName,
@@ -263,29 +261,21 @@ export default function CountScreen() {
   const handleScanCatchWeight = useCallback(
     (item: InventoryItem) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      clearCatchWeightEntries();
-      setSelectedItemId(item.id);
-      setSelectedItemName(item.name);
-      setSelectedItemCurrentCount(localCounts[item.id] ?? item.currentCount);
-      setSelectedItemIsCatchWeight(true);
-      setSelectedSessionId(id ?? null);
-      setScanCategoryId(null);
-      setScanLocationId(null);
-      router.push("/camera");
+      setCwModalItem(item);
     },
-    [
-      id,
-      localCounts,
-      clearCatchWeightEntries,
-      setSelectedItemId,
-      setSelectedItemName,
-      setSelectedItemCurrentCount,
-      setSelectedItemIsCatchWeight,
-      setSelectedSessionId,
-      setScanCategoryId,
-      setScanLocationId,
-    ]
+    []
   );
+
+  const handleCwWeightApplied = useCallback(
+    (lineId: string, newCount: number) => {
+      setLocalCounts((prev) => ({ ...prev, [lineId]: newCount }));
+    },
+    []
+  );
+
+  const handleCwModalClose = useCallback(() => {
+    setCwModalItem(null);
+  }, []);
 
   const { countedItems, totalItems } = useMemo(() => {
     const total = allItems.length;
@@ -551,6 +541,18 @@ export default function CountScreen() {
               colors={["#1B4332"]}
             />
           }
+        />
+      )}
+
+      {cwModalItem && id && (
+        <CatchWeightScanModal
+          visible={!!cwModalItem}
+          itemId={cwModalItem.id}
+          itemName={cwModalItem.name}
+          sessionId={id}
+          currentCount={localCounts[cwModalItem.id] ?? cwModalItem.currentCount}
+          onClose={handleCwModalClose}
+          onWeightApplied={handleCwWeightApplied}
         />
       )}
     </View>
