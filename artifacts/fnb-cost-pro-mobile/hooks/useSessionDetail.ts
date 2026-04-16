@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
@@ -143,10 +143,18 @@ export function useSessionDetail(sessionId: string) {
   const [data, setData] = useState<SessionDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  // Mirror data presence in a ref so fetch_ stays stable (no data dep needed).
+  const hasData = useRef(false);
 
   const fetch_ = useCallback(async () => {
     if (!sessionId) return;
-    setIsLoading(true);
+    if (inFlight.current) return;
+    inFlight.current = true;
+
+    // Only show the full loading skeleton on the initial fetch (no data yet).
+    const initialLoad = !hasData.current;
+    if (initialLoad) setIsLoading(true);
     setError(null);
     try {
       const token = await getToken();
@@ -169,13 +177,15 @@ export function useSessionDetail(sessionId: string) {
         const inventoryJson = inventoryRes?.ok ? ((await inventoryRes.json()) as unknown) : null;
         const inventoryItems = unwrapInventoryItems(inventoryJson);
         setData(normalizeSessionDetail(unwrap(detailJson), inventoryItems));
+        hasData.current = true;
       } else {
         setError(`Could not load session details. (${detailRes.status})`);
       }
     } catch {
       setError("Could not load session details.");
     } finally {
-      setIsLoading(false);
+      if (initialLoad) setIsLoading(false);
+      inFlight.current = false;
     }
   }, [getToken, backendUrl, sessionId]);
 

@@ -64,7 +64,12 @@ export default function SessionDetailScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (id) refetch();
+      if (!id) return;
+      refetch();
+      const interval = setInterval(() => {
+        refetch();
+      }, 5000);
+      return () => clearInterval(interval);
     }, [id, refetch])
   );
 
