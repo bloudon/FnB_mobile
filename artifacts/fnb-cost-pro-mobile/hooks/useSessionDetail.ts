@@ -37,36 +37,6 @@ function str(v: unknown, fallback = ""): string {
   return typeof v === "string" ? v : fallback;
 }
 
-function normalizeGroup(raw: Record<string, unknown>): SessionCategory | SessionLocation {
-  return {
-    id: str(raw.id),
-    name: str(raw.name),
-    itemCount: num(raw.itemCount ?? raw.item_count ?? raw.count),
-    countedItems: num(raw.countedItems ?? raw.counted_items),
-    value: num(raw.value ?? raw.totalValue ?? raw.total_value),
-  };
-}
-
-function normalizeSessionDetail(raw: Record<string, unknown>): SessionDetail {
-  const categories = Array.isArray(raw.categories)
-    ? (raw.categories as Record<string, unknown>[]).map(normalizeGroup)
-    : [];
-  const locations = Array.isArray(raw.locations)
-    ? (raw.locations as Record<string, unknown>[]).map(normalizeGroup)
-    : [];
-
-  return {
-    id: str(raw.id),
-    name: str(raw.name),
-    startedAt: str(raw.startedAt ?? raw.started_at ?? raw.createdAt ?? raw.created_at),
-    totalItems: num(raw.totalItems ?? raw.total_items ?? raw.itemCount ?? raw.item_count),
-    countedItems: num(raw.countedItems ?? raw.counted_items ?? raw.itemsCounted ?? raw.items_counted),
-    totalValue: num(raw.totalValue ?? raw.total_value),
-    categories,
-    locations,
-  };
-}
-
 function unwrap(json: unknown): Record<string, unknown> {
   if (json !== null && typeof json === "object" && !Array.isArray(json)) {
     const obj = json as Record<string, unknown>;
@@ -82,6 +52,91 @@ function unwrap(json: unknown): Record<string, unknown> {
   return {};
 }
 
+function unwrapInventoryItems(json: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(json)) return json as Array<Record<string, unknown>>;
+  if (json !== null && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as Array<Record<string, unknown>>;
+    if (Array.isArray(obj.data)) return obj.data as Array<Record<string, unknown>>;
+    if (obj.data !== null && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+      const inner = obj.data as Record<string, unknown>;
+      if (Array.isArray(inner.items)) return inner.items as Array<Record<string, unknown>>;
+    }
+  }
+  return [];
+}
+
+function normalizeGroup(
+  raw: Record<string, unknown>,
+  countedOverride?: number
+): SessionCategory | SessionLocation {
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    itemCount: num(raw.itemCount ?? raw.item_count ?? raw.count),
+    countedItems: countedOverride ?? num(raw.countedItems ?? raw.counted_items),
+    value: num(raw.value ?? raw.totalValue ?? raw.total_value),
+  };
+}
+
+function normalizeSessionDetail(
+  raw: Record<string, unknown>,
+  inventoryItems: Array<Record<string, unknown>>
+): SessionDetail {
+  // Build per-location and per-category counted maps from inventory items.
+  // An item is "counted" if its currentCount > 0.
+  const countedByLocation = new Map<string, number>();
+  const countedByCategory = new Map<string, number>();
+  let totalCountedFromInventory = 0;
+
+  for (const item of inventoryItems) {
+    const count = num(item.currentCount ?? item.current_count ?? item.count ?? item.quantity);
+    if (count > 0) {
+      totalCountedFromInventory += 1;
+
+      const locId = str(item.locationId ?? item.location_id);
+      if (locId) {
+        countedByLocation.set(locId, (countedByLocation.get(locId) ?? 0) + 1);
+      }
+
+      const catId = str(item.categoryId ?? item.category_id);
+      if (catId) {
+        countedByCategory.set(catId, (countedByCategory.get(catId) ?? 0) + 1);
+      }
+    }
+  }
+
+  const categories = Array.isArray(raw.categories)
+    ? (raw.categories as Record<string, unknown>[]).map((c) => {
+        const id = str(c.id);
+        return normalizeGroup(c, countedByCategory.size > 0 ? (countedByCategory.get(id) ?? 0) : undefined) as SessionCategory;
+      })
+    : [];
+
+  const locations = Array.isArray(raw.locations)
+    ? (raw.locations as Record<string, unknown>[]).map((l) => {
+        const id = str(l.id);
+        return normalizeGroup(l, countedByLocation.size > 0 ? (countedByLocation.get(id) ?? 0) : undefined) as SessionLocation;
+      })
+    : [];
+
+  // Prefer the client-computed countedItems when inventory data is available,
+  // because the production API may omit this top-level field entirely.
+  const apiCountedItems = num(raw.countedItems ?? raw.counted_items ?? raw.itemsCounted ?? raw.items_counted);
+  const countedItems = inventoryItems.length > 0 ? totalCountedFromInventory : apiCountedItems;
+
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    startedAt: str(raw.startedAt ?? raw.started_at ?? raw.createdAt ?? raw.created_at),
+    totalItems: num(raw.totalItems ?? raw.total_items ?? raw.itemCount ?? raw.item_count),
+    countedItems,
+    totalValue: num(raw.totalValue ?? raw.total_value),
+    categories,
+    locations,
+  };
+}
+
 export function useSessionDetail(sessionId: string) {
   const { getToken } = useAuth();
   const { backendUrl } = useScan();
@@ -95,14 +150,27 @@ export function useSessionDetail(sessionId: string) {
     setError(null);
     try {
       const token = await getToken();
-      const res = await fetch(`${backendUrl}/api/mobile/sessions/${sessionId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (res.ok) {
-        const json = (await res.json()) as unknown;
-        setData(normalizeSessionDetail(unwrap(json)));
+      const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
+
+      // Fetch session detail and inventory in parallel.
+      // The inventory endpoint lets us compute countedItems client-side,
+      // which is necessary because the production API may omit that field.
+      const [detailRes, inventoryRes] = await Promise.all([
+        fetch(`${backendUrl}/api/mobile/sessions/${sessionId}`, {
+          headers: authHeader,
+        }),
+        fetch(`${backendUrl}/api/mobile/sessions/${sessionId}/inventory`, {
+          headers: authHeader,
+        }).catch(() => null),
+      ]);
+
+      if (detailRes.ok) {
+        const detailJson = (await detailRes.json()) as unknown;
+        const inventoryJson = inventoryRes?.ok ? ((await inventoryRes.json()) as unknown) : null;
+        const inventoryItems = unwrapInventoryItems(inventoryJson);
+        setData(normalizeSessionDetail(unwrap(detailJson), inventoryItems));
       } else {
-        setError(`Could not load session details. (${res.status})`);
+        setError(`Could not load session details. (${detailRes.status})`);
       }
     } catch {
       setError("Could not load session details.");
