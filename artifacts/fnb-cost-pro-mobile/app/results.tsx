@@ -197,6 +197,14 @@ function bestLineMatch(aiName: string, lines: SegmentLine[]): SegmentLine | null
 function parseCatchWeight(data: unknown): number | null {
   if (data == null || typeof data !== "object") return null;
   const obj = data as Record<string, unknown>;
+  const netWeightRaw = obj["netWeight"];
+  const netWeightN =
+    typeof netWeightRaw === "number"
+      ? netWeightRaw
+      : typeof netWeightRaw === "string"
+      ? parseFloat(netWeightRaw)
+      : NaN;
+  if (!isNaN(netWeightN) && netWeightN > 0) return Math.round(netWeightN * 1000) / 1000;
   const candidates = [obj["items"], obj["inventory"], obj["results"], obj["data"]];
   for (const candidate of candidates) {
     if (Array.isArray(candidate) && candidate.length > 0) {
@@ -214,6 +222,18 @@ function parseCatchWeight(data: unknown): number | null {
   const topN = typeof topRaw === "number" ? topRaw : typeof topRaw === "string" ? parseFloat(topRaw) : NaN;
   if (!isNaN(topN) && topN > 0) return Math.round(topN * 1000) / 1000;
   return null;
+}
+
+function parseCatchWeightConfidence(data: unknown): Confidence | null {
+  if (data == null || typeof data !== "object") return null;
+  const raw = (data as Record<string, unknown>)["confidence"];
+  return raw === "high" || raw === "medium" || raw === "low" ? raw : null;
+}
+
+function parseCatchWeightUnit(data: unknown): string | null {
+  if (data == null || typeof data !== "object") return null;
+  const raw = (data as Record<string, unknown>)["weightUnit"];
+  return typeof raw === "string" && raw.length > 0 ? raw : null;
 }
 
 export default function ResultsScreen() {
@@ -248,6 +268,7 @@ export default function ResultsScreen() {
   const [applyMode, setApplyMode] = useState<ApplyMode>("add");
   const appliedItemNameRef = useRef<string | null>(null);
   const catchWeightAutoAdded = useRef(false);
+  const [lowConfidenceWeight, setLowConfidenceWeight] = useState<{ weight: number; unit: string | null } | null>(null);
 
   const [segmentFetching, setSegmentFetching] = useState(false);
   const [segmentFetchError, setSegmentFetchError] = useState<string | null>(null);
@@ -328,32 +349,51 @@ export default function ResultsScreen() {
     const result: SegmentApplyResult = { applied: [], unmatched: [...segmentUnmatched], error: null };
     try {
       const token = await getToken();
-      await Promise.all(
-        segmentPending.map(async (match) => {
-          const finalCount =
-            segmentMode === "add"
-              ? match.currentCount + match.scanQty
-              : match.scanQty;
-          const patchRes = await fetch(
-            `${backendUrl}/api/mobile/sessions/${selectedSessionId}/lines/${match.lineId}`,
-            {
-              method: "PATCH",
-              headers: {
-                "Content-Type": "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({ count: finalCount }),
-            }
-          );
-          if (patchRes.ok) {
-            result.applied.push({ name: match.name, qty: finalCount });
+      const body = {
+        lines: segmentPending.map((match) => ({
+          lineId: match.lineId,
+          qty: match.scanQty,
+        })),
+        mode: segmentMode === "add" ? "add" : "set",
+      };
+      const applyRes = await fetch(
+        `${backendUrl}/api/mobile/sessions/${selectedSessionId}/apply-scan`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(body),
+        }
+      );
+      if (applyRes.ok) {
+        const applyData = (await applyRes.json()) as {
+          updated: number;
+          lines: Array<{ lineId: string; newQty: number }>;
+        };
+        const updatedIds = new Set(applyData.lines.map((l) => l.lineId));
+        for (const match of segmentPending) {
+          if (updatedIds.has(match.lineId)) {
+            const newQty = applyData.lines.find((l) => l.lineId === match.lineId)?.newQty ?? match.scanQty;
+            result.applied.push({ name: match.name, qty: newQty });
           } else {
             result.unmatched.push(match.name);
           }
-        })
-      );
-      if (result.applied.length > 0) {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+        if (result.applied.length > 0) {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      } else {
+        const status = applyRes.status;
+        if (status === 403) {
+          result.error = "Session is locked. Counts could not be saved.";
+        } else if (status === 404) {
+          result.error = "Session not found.";
+        } else {
+          result.error = `Failed to apply counts. (${status})`;
+        }
+        result.unmatched = segmentPending.map((m) => m.name);
       }
     } catch {
       result.error = "Network error while applying counts.";
@@ -388,7 +428,13 @@ export default function ResultsScreen() {
       catchWeightAutoAdded.current = true;
       const parsed = parseCatchWeight(lastResult.data);
       if (parsed !== null) {
-        addCatchWeightEntry(parsed);
+        const confidence = parseCatchWeightConfidence(lastResult.data);
+        if (confidence === "low") {
+          const unit = parseCatchWeightUnit(lastResult.data);
+          setLowConfidenceWeight({ weight: parsed, unit });
+        } else {
+          addCatchWeightEntry(parsed);
+        }
       }
     }
   }, [isCatchWeightItem, lastResult, addCatchWeightEntry]);
@@ -780,11 +826,46 @@ export default function ResultsScreen() {
               </View>
             </View>
 
-            {catchWeightEntries.length === 0 ? (
+            {lowConfidenceWeight !== null && (
+              <View style={styles.lowConfCard}>
+                <View style={styles.lowConfHeader}>
+                  <Feather name="alert-triangle" size={16} color="#B45309" />
+                  <Text style={styles.lowConfTitle}>Low confidence read</Text>
+                </View>
+                <Text style={styles.lowConfWeight}>
+                  {lowConfidenceWeight.weight.toFixed(3)} {lowConfidenceWeight.unit ?? "lb"}
+                </Text>
+                <Text style={styles.lowConfSub}>
+                  The AI was uncertain reading this label. Verify the weight before adding.
+                </Text>
+                <View style={styles.lowConfBtns}>
+                  <Pressable
+                    style={({ pressed }) => [styles.lowConfConfirmBtn, { opacity: pressed ? 0.75 : 1 }]}
+                    onPress={() => {
+                      addCatchWeightEntry(lowConfidenceWeight.weight);
+                      setLowConfidenceWeight(null);
+                    }}
+                    testID="low-conf-confirm-btn"
+                  >
+                    <Feather name="check" size={14} color="#fff" />
+                    <Text style={styles.lowConfConfirmText}>Confirm Weight</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [styles.lowConfDiscardBtn, { opacity: pressed ? 0.75 : 1 }]}
+                    onPress={() => setLowConfidenceWeight(null)}
+                    testID="low-conf-discard-btn"
+                  >
+                    <Text style={styles.lowConfDiscardText}>Discard</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {catchWeightEntries.length === 0 && !lowConfidenceWeight ? (
               <Text style={styles.applyHint}>
                 No weight read yet. Scan again if the label was not captured.
               </Text>
-            ) : (
+            ) : catchWeightEntries.length > 0 ? (
               <View style={styles.cwAccumulatorList}>
                 <ScrollView
                   style={{ maxHeight: 220 }}
@@ -811,7 +892,7 @@ export default function ResultsScreen() {
                   <Text style={styles.cwTotalWeight}>{catchWeightTotal.toFixed(3)} lb</Text>
                 </View>
               </View>
-            )}
+            ) : null}
 
             {applyError ? (
               <Text style={styles.applyErrorText}>{applyError}</Text>
@@ -1632,5 +1713,77 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
     color: "#D97706",
+  },
+  lowConfCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+    backgroundColor: "#FFF7ED",
+    padding: 14,
+    gap: 8,
+  },
+  lowConfHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  lowConfTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#B45309",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  lowConfWeight: {
+    fontSize: 28,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#92400E",
+    textAlign: "center",
+  },
+  lowConfSub: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#78350F",
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  lowConfBtns: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 4,
+  },
+  lowConfConfirmBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#D97706",
+    borderRadius: 10,
+    paddingVertical: 11,
+  },
+  lowConfConfirmText: {
+    fontSize: 14,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
+  },
+  lowConfDiscardBtn: {
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+    backgroundColor: "#FEE2E2",
+    paddingVertical: 11,
+  },
+  lowConfDiscardText: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#DC2626",
   },
 });

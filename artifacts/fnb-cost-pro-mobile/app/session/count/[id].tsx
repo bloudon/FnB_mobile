@@ -30,10 +30,11 @@ interface ItemRowProps {
   count: number;
   onChangeCount: (value: number) => void;
   onTap: () => void;
+  onScanCatchWeight?: () => void;
   colors: ReturnType<typeof useColors>;
 }
 
-function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
+function ItemRow({ item, count, onChangeCount, onTap, onScanCatchWeight, colors }: ItemRowProps) {
   const [inputVal, setInputVal] = useState(String(count));
   const inputRef = useRef<TextInput>(null);
 
@@ -76,9 +77,16 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
         onPress={onTap}
         hitSlop={{ top: 6, bottom: 6, left: 0, right: 0 }}
       >
-        <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
-          {item.name}
-        </Text>
+        <View style={styles.itemNameRow}>
+          {item.isCatchWeightCategory ? (
+            <View style={styles.cwBadge}>
+              <Text style={styles.cwBadgeText}>⚖</Text>
+            </View>
+          ) : null}
+          <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
+            {item.name}
+          </Text>
+        </View>
         {(item.unit || item.locationName) ? (
           <View style={[styles.unitBadge, { backgroundColor: colors.secondary }]}>
             <Text style={[styles.unitText, { color: colors.mutedForeground }]}>
@@ -88,7 +96,18 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
         ) : null}
       </Pressable>
 
-      <TextInput
+      <View style={styles.countControls}>
+        {item.isCatchWeightCategory && onScanCatchWeight ? (
+          <Pressable
+            style={({ pressed }) => [styles.cwScanBtn, { opacity: pressed ? 0.65 : 1 }]}
+            onPress={onScanCatchWeight}
+            hitSlop={6}
+            testID={`cw-scan-btn-${item.id}`}
+          >
+            <Feather name="camera" size={16} color="#D97706" />
+          </Pressable>
+        ) : null}
+        <TextInput
         ref={inputRef}
         style={[
           styles.countInput,
@@ -109,6 +128,7 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
         maxLength={8}
         testID={`count-input-${item.id}`}
       />
+      </View>
     </View>
   );
 }
@@ -116,7 +136,16 @@ function ItemRow({ item, count, onChangeCount, onTap, colors }: ItemRowProps) {
 export default function CountScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { setSelectedItemId, setSelectedItemName, setScanCategoryId, setScanLocationId } = useScan();
+  const {
+    setSelectedItemId,
+    setSelectedItemName,
+    setScanCategoryId,
+    setScanLocationId,
+    setSelectedItemIsCatchWeight,
+    setSelectedItemCurrentCount,
+    setSelectedSessionId,
+    clearCatchWeightEntries,
+  } = useScan();
   const {
     id,
     sessionName,
@@ -231,6 +260,33 @@ export default function CountScreen() {
     router.push("/camera");
   }, [setSelectedItemId, setSelectedItemName, setScanCategoryId, setScanLocationId, categoryId, locationId]);
 
+  const handleScanCatchWeight = useCallback(
+    (item: InventoryItem) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      clearCatchWeightEntries();
+      setSelectedItemId(item.id);
+      setSelectedItemName(item.name);
+      setSelectedItemCurrentCount(localCounts[item.id] ?? item.currentCount);
+      setSelectedItemIsCatchWeight(true);
+      setSelectedSessionId(id ?? null);
+      setScanCategoryId(null);
+      setScanLocationId(null);
+      router.push("/camera");
+    },
+    [
+      id,
+      localCounts,
+      clearCatchWeightEntries,
+      setSelectedItemId,
+      setSelectedItemName,
+      setSelectedItemCurrentCount,
+      setSelectedItemIsCatchWeight,
+      setSelectedSessionId,
+      setScanCategoryId,
+      setScanLocationId,
+    ]
+  );
+
   const { countedItems, totalItems } = useMemo(() => {
     const total = allItems.length;
     const counted = allItems.filter(
@@ -308,10 +364,11 @@ export default function CountScreen() {
         count={localCounts[item.id] ?? item.currentCount}
         onChangeCount={(v) => handleChangeCount(item.id, v)}
         onTap={() => handleItemTap(item)}
+        onScanCatchWeight={item.isCatchWeightCategory ? () => handleScanCatchWeight(item) : undefined}
         colors={colors}
       />
     ),
-    [localCounts, handleChangeCount, handleItemTap, colors]
+    [localCounts, handleChangeCount, handleItemTap, handleScanCatchWeight, colors]
   );
 
   const keyExtractor = useCallback((item: InventoryItem) => item.id, []);
@@ -724,10 +781,42 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 4,
   },
+  itemNameRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 5,
+    flexWrap: "wrap",
+  },
   itemName: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
     lineHeight: 19,
+    flexShrink: 1,
+  },
+  cwBadge: {
+    backgroundColor: "#FEF3C7",
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    marginTop: 1,
+  },
+  cwBadgeText: {
+    fontSize: 11,
+  },
+  countControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  cwScanBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: "#FCD34D",
+    backgroundColor: "#FFFBEB",
+    alignItems: "center",
+    justifyContent: "center",
   },
   unitBadge: {
     alignSelf: "flex-start",

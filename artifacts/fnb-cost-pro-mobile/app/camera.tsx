@@ -81,13 +81,18 @@ export default function CameraScreen() {
       }
       if (selectedItemId) {
         formData.append("itemId", selectedItemId);
+        if (isCatchWeight) {
+          formData.append("lineId", selectedItemId);
+        }
       } else if (scanCategoryId) {
         formData.append("categoryId", scanCategoryId);
       } else if (scanLocationId) {
         formData.append("locationId", scanLocationId);
       }
 
-      const url = `${backendUrl}/api/mobile/sweep-scan`;
+      const url = isCatchWeight
+        ? `${backendUrl}/api/mobile/catch-weight-scan`
+        : `${backendUrl}/api/mobile/sweep-scan`;
       const authToken = await getToken();
 
       const xhrResult = await new Promise<{ status: number; contentType: string; body: string }>(

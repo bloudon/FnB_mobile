@@ -1,0 +1,97 @@
+Here's everything the mobile dev team needs, organized by feature area:
+
+New Endpoints
+1. Catch Weight Label Scan
+POST /api/mobile/catch-weight-scan
+
+Auth: Bearer token (same as all mobile endpoints)
+Content-Type: multipart/form-data
+
+Fields:
+
+Field	Type	Required	Notes
+image	File	Yes	JPEG, PNG, or WebP. One image.
+itemId	string (UUID)	No	Inventory item UUID — improves AI accuracy
+lineId	string (UUID)	No	Count line UUID to update
+sessionId	string (UUID)	No	Count session UUID — required if applyToLine=true
+applyToLine	"true"	No	If set, atomically adds netWeight to the line and writes an audit entry
+Response:
+
+{
+  "netWeight": 14.2,
+  "weightUnit": "lb",
+  "packageCount": 1,
+  "weightPerPackage": 14.2,
+  "productName": "Boneless Chicken Breast",
+  "confidence": "high",
+  "rawText": "NET WT 14.2 LB ...",
+  "lineUpdated": true,
+  "newQty": 42.6
+}
+
+lineUpdated and newQty only appear when applyToLine=true and the update succeeds. If the session is locked, the weight is still returned but lineUpdated will be false.
+
+2. Sweep-Scan → Count Line Bridge
+POST /api/mobile/sessions/:id/apply-scan
+
+Auth: Bearer token
+Content-Type: application/json
+
+Body:
+
+{
+  "lines": [
+    { "lineId": "uuid-of-count-line", "qty": 3.0 },
+    { "lineId": "another-uuid",       "qty": 1.5 }
+  ],
+  "mode": "add"
+}
+
+Field	Values	Default	Notes
+mode	"add" or "set"	"add"	"add" accumulates (same as the "+" button); "set" replaces the current qty and rewrites the entry history
+Response:
+
+{
+  "updated": 2,
+  "lines": [
+    { "lineId": "uuid-of-count-line", "newQty": 5.0 },
+    { "lineId": "another-uuid",       "newQty": 1.5 }
+  ]
+}
+
+Lines that fail validation (wrong session, negative qty, bad UUID) are silently skipped — updated reflects only the successes.
+
+Updated Existing Endpoints
+Both line-listing endpoints now include isCatchWeightCategory:
+
+GET /api/mobile/sessions/:id/lines — each object in the array now has:
+
+{ "isCatchWeightCategory": true }
+
+GET /api/mobile/sessions/:id (the session overview with items[]) — each item now has:
+
+{ "isCatchWeightCategory": true }
+
+Use this flag to decide whether to show the "Scan Label" camera button and the per-package weight UI instead of the standard whole-number quantity input.
+
+Recommended Mobile UX Flow
+Standard items (isCatchWeightCategory: false): existing count flow unchanged.
+
+Catch weight items (isCatchWeightCategory: true):
+
+Show a scale icon / "Catch Weight" indicator on the item card.
+Replace (or supplement) the qty input with a camera button that opens the device camera.
+Upload the captured image to POST /api/mobile/catch-weight-scan with applyToLine=true, lineId, and sessionId.
+On success, refresh the line's displayed total from newQty. Optionally show the raw netWeight so the user can confirm before applying (use applyToLine omitted for a preview-only scan).
+If confidence comes back "low", prompt the user to confirm the weight before sending a second request with applyToLine=true.
+Sweep scan review:
+After the AI sweep identifies items and the user matches them to count lines, send the confirmed batch to POST /api/mobile/sessions/:id/apply-scan with mode: "add". Do not send unconfirmed or unmatched items.
+
+Error Cases to Handle
+HTTP	Meaning
+400	No image provided, or lines array missing/empty
+403	Session is locked (applied=1), or user not assigned to that store
+404	Session not found (or belongs to a different company)
+500	AI vision call failed — show a retry prompt
+
+Scroll to latest
