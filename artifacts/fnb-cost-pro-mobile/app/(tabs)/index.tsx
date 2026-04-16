@@ -281,22 +281,46 @@ export default function HomeScreen() {
 
             {/* Location rows */}
             {currentSession.locations.length > 0 ? (
-              currentSession.locations.map((loc) => (
-                <View key={loc.id} style={styles.locationRow}>
-                  <Text
-                    style={[styles.locationName, { color: colors.foreground }]}
-                    numberOfLines={1}
-                  >
-                    {loc.name}
-                  </Text>
-                  <Text style={[styles.locationItems, { color: colors.mutedForeground }]}>
-                    {loc.itemCount} item{loc.itemCount === 1 ? "" : "s"}
-                  </Text>
-                  <Text style={[styles.locationValue, { color: colors.foreground }]}>
-                    ${formatMoney(loc.value)}
-                  </Text>
-                </View>
-              ))
+              currentSession.locations.map((loc) => {
+                const pct = loc.itemCount > 0
+                  ? Math.min(1, loc.countedItems / loc.itemCount)
+                  : 0;
+                const done = loc.itemCount > 0 && loc.countedItems >= loc.itemCount;
+                return (
+                  <View key={loc.id} style={styles.locationRow}>
+                    <View style={styles.locationRowMain}>
+                      <View style={styles.locationRowTop}>
+                        <Text
+                          style={[styles.locationName, { color: colors.foreground }]}
+                          numberOfLines={1}
+                        >
+                          {loc.name}
+                        </Text>
+                        <Text style={[styles.locationValue, { color: colors.foreground }]}>
+                          ${formatMoney(loc.value)}
+                        </Text>
+                      </View>
+                      <View style={styles.locationRowBottom}>
+                        <Text style={[styles.locationCounted, { color: colors.mutedForeground }]}>
+                          {loc.countedItems} / {loc.itemCount} counted
+                        </Text>
+                      </View>
+                      <View style={[styles.locationProgressTrack, { backgroundColor: colors.border }]}>
+                        <View
+                          style={[
+                            styles.locationProgressFill,
+                            {
+                              flex: pct,
+                              backgroundColor: done ? colors.primary : "#D97706",
+                            },
+                          ]}
+                        />
+                        <View style={{ flex: 1 - pct }} />
+                      </View>
+                    </View>
+                  </View>
+                );
+              })
             ) : (
               <Text style={[styles.locationNoData, { color: colors.mutedForeground }]}>
                 No location data yet
@@ -510,28 +534,47 @@ const styles = StyleSheet.create({
 
   // Location rows
   locationRow: {
+    paddingVertical: 7,
+  },
+  locationRowMain: {
+    gap: 3,
+  },
+  locationRowTop: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
+  },
+  locationRowBottom: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 5,
   },
   locationName: {
     flex: 1,
     fontSize: 14,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
     lineHeight: 20,
   },
-  locationItems: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    width: 72,
-    textAlign: "right",
-  },
   locationValue: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "Inter_600SemiBold",
     fontWeight: "600",
-    width: 80,
-    textAlign: "right",
+    flexShrink: 0,
+  },
+  locationCounted: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 17,
+  },
+  locationProgressTrack: {
+    height: 3,
+    borderRadius: 2,
+    flexDirection: "row",
+    overflow: "hidden",
+    marginTop: 4,
+  },
+  locationProgressFill: {
+    borderRadius: 2,
   },
   locationNoData: {
     fontSize: 13,

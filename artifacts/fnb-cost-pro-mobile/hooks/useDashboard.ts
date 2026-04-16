@@ -7,6 +7,7 @@ export interface SessionLocation {
   id: string;
   name: string;
   itemCount: number;
+  countedItems: number;
   value: number;
 }
 
@@ -33,6 +34,14 @@ export interface DashboardData {
   recentSessions: RecentSession[];
 }
 
+interface RawSessionLocation {
+  id: string;
+  name: string;
+  itemCount?: number;
+  countedItems?: number;
+  value?: number;
+}
+
 interface ActiveSessionRaw {
   id: string;
   name: string;
@@ -41,7 +50,7 @@ interface ActiveSessionRaw {
   scanCount?: number;
   totalItems?: number;
   totalValue?: number;
-  locations?: SessionLocation[];
+  locations?: RawSessionLocation[];
   completedAt?: string | null;
 }
 
@@ -108,7 +117,15 @@ export function useDashboard() {
         scanCount: s.scanCount ?? 0,
         totalItems: s.totalItems ?? 0,
         totalValue: s.totalValue ?? 0,
-        locations: Array.isArray(s.locations) ? s.locations : [],
+        locations: Array.isArray(s.locations)
+          ? s.locations.map((l) => ({
+              id: l.id,
+              name: l.name,
+              itemCount: l.itemCount ?? 0,
+              countedItems: l.countedItems ?? 0,
+              value: l.value ?? 0,
+            }))
+          : [],
       }));
 
       setData({
