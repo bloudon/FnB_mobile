@@ -53,16 +53,25 @@ function str(v: unknown, fallback = ""): string {
   return typeof v === "string" ? v : fallback;
 }
 
-function normalizeLocations(raw: unknown[]): SessionLocation[] {
+function normalizeLocations(
+  raw: unknown[],
+  countedByLocation?: Map<string, number>
+): SessionLocation[] {
   return raw
     .filter((l) => l !== null && typeof l === "object")
     .map((l) => {
       const loc = l as Record<string, unknown>;
+      const id = str(loc.id);
+      // Prefer client-computed countedItems (from inventory endpoint) because
+      // the production API does not include this field per location.
+      const countedItems =
+        countedByLocation?.get(id) ??
+        num(loc.countedItems ?? loc.counted_items);
       return {
-        id: str(loc.id),
+        id,
         name: str(loc.name),
         itemCount: num(loc.itemCount ?? loc.item_count ?? loc.count),
-        countedItems: num(loc.countedItems ?? loc.counted_items),
+        countedItems,
         value: num(loc.value ?? loc.totalValue ?? loc.total_value),
       };
     });
@@ -131,24 +140,54 @@ export function useDashboard() {
         }
       }
 
-      // Fetch full detail for each active session in parallel so we get
-      // locations with countedItems, totalItems, and totalValue — the
-      // /sessions/active list endpoint only returns basic fields.
-      const detailResults = await Promise.all(
-        activeSessions.map((s) =>
-          fetch(`${backendUrl}/api/mobile/sessions/${s.id}`, {
-            headers: authHeader,
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null)
-        )
-      );
+      // Fetch full detail + inventory for each active session in parallel.
+      // /sessions/active only returns basic fields.
+      // /sessions/:id gives us locations with value + itemCount.
+      // /sessions/:id/inventory gives per-item currentCount + locationId,
+      //   which we use to compute countedItems per location client-side
+      //   (the production API does not include countedItems in location objects).
+      const [detailResults, inventoryResults] = await Promise.all([
+        Promise.all(
+          activeSessions.map((s) =>
+            fetch(`${backendUrl}/api/mobile/sessions/${s.id}`, {
+              headers: authHeader,
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
+        ),
+        Promise.all(
+          activeSessions.map((s) =>
+            fetch(`${backendUrl}/api/mobile/sessions/${s.id}/inventory`, {
+              headers: authHeader,
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
+        ),
+      ]);
 
       const recentSessions: RecentSession[] = activeSessions.map((s, i) => {
         const detail = unwrap(detailResults[i]);
+
+        // Build a map of locationId → number of counted items from inventory
+        const countedByLocation = new Map<string, number>();
+        const inventoryRaw = inventoryResults[i];
+        if (Array.isArray(inventoryRaw)) {
+          for (const item of inventoryRaw as Array<Record<string, unknown>>) {
+            const locId = item.locationId as string | null | undefined;
+            if (!locId) continue;
+            const count = num(item.currentCount);
+            if (count > 0) {
+              countedByLocation.set(locId, (countedByLocation.get(locId) ?? 0) + 1);
+            }
+          }
+        }
+
         const locations = Array.isArray(detail.locations)
-          ? normalizeLocations(detail.locations as unknown[])
+          ? normalizeLocations(detail.locations as unknown[], countedByLocation)
           : [];
+
         return {
           id: s.id,
           name: s.name,
