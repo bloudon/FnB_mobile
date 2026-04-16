@@ -5,10 +5,12 @@ import {
   Inter_700Bold,
   useFonts,
 } from "@expo-google-fonts/inter";
+import { Feather } from "@expo/vector-icons";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Redirect, Stack, useSegments } from "expo-router";
+import { Redirect, Stack, router, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -87,7 +89,19 @@ function RootLayoutNav() {
         />
         <Stack.Screen
           name="inventory-web"
-          options={{ title: "Inventory", ...HEADER_OPTIONS }}
+          options={{
+            title: "Inventory",
+            ...HEADER_OPTIONS,
+            headerLeft: () => (
+              <Pressable
+                onPress={() => router.replace("/(tabs)")}
+                hitSlop={10}
+                style={{ paddingHorizontal: 4, paddingVertical: 4 }}
+              >
+                <Feather name="home" size={22} color="#fff" />
+              </Pressable>
+            ),
+          }}
         />
       </Stack>
     </AuthGate>

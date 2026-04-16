@@ -141,15 +141,6 @@ export default function InventoryWebScreen() {
 
   useEffect(() => {
     navigation.setOptions({
-      headerLeft: () => (
-        <Pressable
-          onPress={() => router.replace("/(tabs)")}
-          hitSlop={10}
-          style={styles.headerHomeBtn}
-        >
-          <Feather name="home" size={22} color="#fff" />
-        </Pressable>
-      ),
       headerRight: () => (
         <Pressable
           onPress={() => handleScanRef.current()}
@@ -352,10 +343,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
     color: "#fff",
-  },
-  headerHomeBtn: {
-    paddingHorizontal: 4,
-    paddingVertical: 4,
   },
   headerCameraBtn: {
     paddingHorizontal: 4,
