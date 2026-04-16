@@ -79,8 +79,8 @@ export default function SessionItemsScreen() {
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
         <View style={styles.headerRow}>
-          <Pressable style={styles.backBtn} onPress={() => router.back()} hitSlop={8}>
-            <Feather name="arrow-left" size={20} color="#fff" />
+          <Pressable style={styles.backBtn} onPress={() => router.replace("/(tabs)")} hitSlop={8}>
+            <Feather name="home" size={20} color="#fff" />
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle} numberOfLines={1}>
