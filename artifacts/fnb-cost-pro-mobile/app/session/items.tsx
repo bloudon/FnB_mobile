@@ -59,7 +59,11 @@ export default function SessionItemsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (sessionId && groupId) refetch();
+      if (sessionId && groupId) {
+        refetch();
+        const interval = setInterval(refetch, 5000);
+        return () => clearInterval(interval);
+      }
     }, [sessionId, groupId, refetch])
   );
 

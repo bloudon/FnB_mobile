@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 
@@ -51,10 +51,16 @@ export function useSessionItems(
   const [items, setItems] = useState<SessionItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const hasData = useRef(false);
 
   const fetch_ = useCallback(async () => {
     if (!sessionId) return;
-    setIsLoading(true);
+    if (inFlight.current) return;
+    inFlight.current = true;
+
+    const initialLoad = !hasData.current;
+    if (initialLoad) setIsLoading(true);
     setError(null);
     try {
       const token = await getToken();
@@ -68,13 +74,15 @@ export function useSessionItems(
       if (res.ok) {
         const json = (await res.json()) as unknown;
         setItems(unwrapArray(json).map(normalizeItem));
+        hasData.current = true;
       } else {
         setError(`Could not load items. (${res.status})`);
       }
     } catch {
       setError("Could not load items.");
     } finally {
-      setIsLoading(false);
+      if (initialLoad) setIsLoading(false);
+      inFlight.current = false;
     }
   }, [getToken, backendUrl, sessionId, filter.categoryId, filter.locationId]);
 
