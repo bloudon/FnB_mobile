@@ -221,14 +221,14 @@ export default function CatchWeightScanModal({
       const newCount = Math.round((currentCount + weight) * 1000) / 1000;
       const token = await getToken();
       const res = await fetch(
-        `${backendUrl}/api/mobile/sessions/${sessionId}/lines/${itemId}`,
+        `${backendUrl}/api/mobile/sessions/${sessionId}/apply-scan`,
         {
-          method: "PATCH",
+          method: "POST",
           headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ count: newCount }),
+          body: JSON.stringify({ lineId: itemId, weight }),
         }
       );
 

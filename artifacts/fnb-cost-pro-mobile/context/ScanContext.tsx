@@ -1,7 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
 
-const DEFAULT_URL = "https://app.fnbcostpro.com";
+function getDefaultUrl(): string {
+  if (__DEV__ && Platform.OS === "web" && typeof window !== "undefined") {
+    return window.location.origin;
+  }
+  return "https://app.fnbcostpro.com";
+}
+
+const DEFAULT_URL = getDefaultUrl();
 const URL_STORAGE_KEY = "fnb_backend_url";
 const URL_STORAGE_KEY_LEGACY = "@fnb_backend_url";
 const LOCATION_STORAGE_KEY = "fnb_selected_location_id";
