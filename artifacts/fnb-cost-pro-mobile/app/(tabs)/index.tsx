@@ -130,6 +130,14 @@ export default function HomeScreen() {
     router.push("/inventory-web");
   };
 
+  const handleOpenLocation = (sessionId: string, locationId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push({
+      pathname: "/inventory-web",
+      params: { targetPath: `count/${sessionId}`, locationId },
+    });
+  };
+
   const userName = dashboard?.userName ?? user?.name;
   const businessName = dashboard?.businessName ?? null;
   const locationName = dashboard?.locationName ?? null;
@@ -287,7 +295,12 @@ export default function HomeScreen() {
                   : 0;
                 const done = loc.itemCount > 0 && loc.countedItems >= loc.itemCount;
                 return (
-                  <View key={loc.id} style={styles.locationRow}>
+                  <Pressable
+                    key={loc.id}
+                    style={({ pressed }) => [styles.locationRow, pressed && { opacity: 0.6 }]}
+                    onPress={() => handleOpenLocation(currentSession.id, loc.id)}
+                    hitSlop={4}
+                  >
                     <View style={styles.locationRowMain}>
                       <View style={styles.locationRowTop}>
                         <Text
@@ -299,6 +312,7 @@ export default function HomeScreen() {
                         <Text style={[styles.locationValue, { color: colors.foreground }]}>
                           ${formatMoney(loc.value)}
                         </Text>
+                        <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
                       </View>
                       <View style={styles.locationRowBottom}>
                         <Text style={[styles.locationCounted, { color: colors.mutedForeground }]}>
@@ -318,7 +332,7 @@ export default function HomeScreen() {
                         <View style={{ flex: 1 - pct }} />
                       </View>
                     </View>
-                  </View>
+                  </Pressable>
                 );
               })
             ) : (

@@ -33,7 +33,7 @@ export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
   const { getToken } = useAuth();
   const navigation = useNavigation();
-  const { targetPath } = useLocalSearchParams<{ targetPath?: string }>();
+  const { targetPath, locationId } = useLocalSearchParams<{ targetPath?: string; locationId?: string }>();
   const {
     backendUrl,
     selectedSessionId,
@@ -188,7 +188,7 @@ export default function InventoryWebScreen() {
   }
 
   const baseWebUrl = targetPath
-    ? `https://app.fnbcostpro.com/${targetPath}?embedded=true`
+    ? `https://app.fnbcostpro.com/${targetPath}?embedded=true${locationId ? `&location=${encodeURIComponent(locationId)}` : ""}`
     : INVENTORY_URL;
   const webViewUri = mobileToken
     ? `${baseWebUrl}&mobileToken=${encodeURIComponent(mobileToken)}`

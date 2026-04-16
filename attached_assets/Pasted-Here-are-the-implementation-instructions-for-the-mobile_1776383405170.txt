@@ -1,0 +1,55 @@
+Here are the implementation instructions for the mobile dev team:
+
+Mobile App Implementation — Location Deep-Links in Session Dashboard
+Background
+The web/WebView layer now supports direct navigation to a specific storage location within a count session via a URL parameter. The mobile dashboard's session card already shows location rows natively — those rows now need to be wired up as deep-links.
+
+What changed on the web side
+1. Count Session page now accepts a ?location= URL parameter
+Route: /count/:sessionId
+WebView route: /count/:sessionId?embedded=true
+
+A new optional query parameter location accepts a storage location UUID. When present, the session opens with that location's filter pre-activated — the user lands directly on that location's items without any extra taps.
+
+Examples:
+
+/count/abc-123?embedded=true
+  → opens session, no filter (all locations visible)
+/count/abc-123?embedded=true&location=loc-uuid-here
+  → opens session filtered to "Walk-In Cooler" only
+
+2. Session card on the web now renders location rows with these links
+This is reference code showing the URL structure the native app should mirror.
+
+What the native app needs to do
+On the dashboard session card — make location rows tappable
+Each location row (Walk-In Cooler, Pantry, Prep Table, etc.) should open the WebView to:
+
+https://app.fnbcostpro.com/count/{sessionId}?embedded=true&location={storageLocationId}
+
+The storageLocationId values come from the existing /api/mobile/sessions/:id/items response — each item already includes storageLocationId.
+
+How to get the location list for a session
+You can derive the location list by calling the existing endpoint:
+
+GET /api/mobile/sessions/:sessionId/items
+Authorization: Bearer <token>
+
+Group the returned items by storageLocationId / storageLocationName to build the location rows (same as the dashboard currently does). Each group gives you:
+
+Field	Source
+Location UUID	item.storageLocationId
+Display name	item.storageLocationName
+Item count	count of items in that group
+Counted	items where qty > 0
+Value	sum of qty × unitCost per item
+"Resume" button behavior — no change needed
+The existing Resume button should keep opening /count/:sessionId?embedded=true (no location param) so the user gets the full session view.
+
+URL summary
+Tap target	WebView URL
+Session header / Resume button	/count/:id?embedded=true
+Walk-In Cooler row	/count/:id?embedded=true&location=:locationUUID
+Pantry row	/count/:id?embedded=true&location=:locationUUID
+Prep Table row	/count/:id?embedded=true&location=:locationUUID
+The embedded=true parameter must always be present so the WebView suppresses the app's normal header/navigation chrome.
