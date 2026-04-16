@@ -674,6 +674,7 @@ const CatchWeightScanBodySchema = z.object({
 const ApplyScanSchema = z.object({
   lineId: z.string().uuid("lineId must be a valid UUID"),
   weight: z.number().positive("weight must be a positive number"),
+  mode: z.enum(["replace", "add"]).optional().default("replace"),
 });
 
 router.post(
@@ -773,7 +774,7 @@ router.post("/sessions/:sessionId/apply-scan", requireAuth, async (req, res) => 
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
     return;
   }
-  const { lineId: inventoryItemId, weight } = parsed.data;
+  const { lineId: inventoryItemId, weight, mode } = parsed.data;
 
   const session = await db.query.sessions.findFirst({
     where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
@@ -806,10 +807,16 @@ router.post("/sessions/:sessionId/apply-scan", requireAuth, async (req, res) => 
     })
     .onConflictDoUpdate({
       target: [sessionCountLines.sessionId, sessionCountLines.inventoryItemId],
-      set: {
-        currentCount: String(weight),
-        updatedAt: new Date(),
-      },
+      set:
+        mode === "add"
+          ? {
+              currentCount: sql`${sessionCountLines.currentCount}::numeric + ${weight}`,
+              updatedAt: new Date(),
+            }
+          : {
+              currentCount: String(weight),
+              updatedAt: new Date(),
+            },
     })
     .returning();
 
