@@ -362,12 +362,12 @@ export default function ResultsScreen() {
       for (const scanItem of scanItems) {
         const line = bestLineMatch(scanItem.name, lines);
         if (line) {
-          const isCW = !!(line.isCatchWeightCategory || scanItem.catchWeight);
+          const isCW = !!line.isCatchWeightCategory;
           const unitIsLbs = scanItem.unit === "lbs" || scanItem.unit === "lb";
-          // A catch-weight row is unreliable when the returned unit is NOT lbs,
-          // or when qty looks like a whole-number package count (≤20) and unit is absent.
+          // A catch-weight row is unreliable when the inventory line is catch-weight
+          // AND the returned unit is NOT lbs, or qty looks like a package count.
           const catchWeightUnreadable =
-            isCW && !unitIsLbs && (scanItem.unit != null || Math.floor(scanItem.qty) === scanItem.qty && scanItem.qty <= 20);
+            isCW && !unitIsLbs && (scanItem.unit != null || (Math.floor(scanItem.qty) === scanItem.qty && scanItem.qty <= 20));
           pending.push({
             lineId: line.id,
             name: line.name,
@@ -752,10 +752,10 @@ export default function ResultsScreen() {
                 const finalQty = segmentMode === "add"
                   ? match.currentCount + match.scanQty
                   : match.scanQty;
-                const scanLabel = match.isCatchWeightCategory && match.unit
+                const scanLabel = match.unit
                   ? `+${match.scanQty} ${match.unit}`
                   : `+${match.scanQty}`;
-                const finalLabel = match.isCatchWeightCategory && match.unit
+                const finalLabel = match.unit
                   ? `${finalQty} ${match.unit}`
                   : String(finalQty);
 
