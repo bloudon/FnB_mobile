@@ -366,12 +366,9 @@ export default function ResultsScreen() {
         const line = bestLineMatch(scanItem.name, lines);
         if (line) {
           const isCW = !!line.isCatchWeightCategory;
-          const unitIsLbs = scanItem.unit === "lbs" || scanItem.unit === "lb";
-          // A catch-weight row is unreliable when:
-          //  • the inventory line is a catch-weight category AND
-          //  • the model did not return "lbs"/"lb" as the unit (including absent/undefined)
-          //  • OR the model returned unit "lbs" but qty is null (NET WT not readable)
-          const catchWeightUnreadable = isCW && (!unitIsLbs || scanItem.qty === null);
+          // Sweep scan is for identification only — never trust GPT's weight
+          // output for catch-weight proteins. Always route to manual entry.
+          const catchWeightUnreadable = isCW;
           pending.push({
             lineId: line.id,
             name: line.name,
