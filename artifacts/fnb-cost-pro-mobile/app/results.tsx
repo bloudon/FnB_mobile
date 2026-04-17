@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
+import CatchWeightScanModal from "@/components/CatchWeightScanModal";
 
 type Confidence = "high" | "medium" | "low";
 
@@ -319,6 +320,7 @@ export default function ResultsScreen() {
   const [skippedUnreliableIds, setSkippedUnreliableIds] = useState<Set<string>>(new Set());
   const [catchWeightOverrides, setCatchWeightOverrides] = useState<Map<string, string>>(new Map());
   const [catchWeightInputs, setCatchWeightInputs] = useState<Map<string, string>>(new Map());
+  const [cwScanTarget, setCwScanTarget] = useState<{ lineId: string; name: string } | null>(null);
   const segmentFetchAttempted = useRef(false);
 
   useEffect(() => {
@@ -560,6 +562,7 @@ export default function ResultsScreen() {
       handleScanAnotherCase();
       return;
     }
+    segmentFetchAttempted.current = false;
     setSelectedItemIsCatchWeight(false);
     setLastResult(null);
     router.replace("/camera");
@@ -771,7 +774,18 @@ export default function ResultsScreen() {
                         <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEE2E2", borderColor: "#FECACA" }]}>
                           <Text style={[styles.reviewCatchWeightBadgeText, { color: "#DC2626" }]}>⚖ catch-wt</Text>
                         </View>
-                        <Text style={[styles.reviewItemName, { color: "#DC2626" }]}>{match.name}</Text>
+                        <View style={styles.reviewItemNameWithBtn}>
+                          <Text style={[styles.reviewItemName, { color: "#DC2626", flex: 1 }]}>{match.name}</Text>
+                          <Pressable
+                            onPress={() => setCwScanTarget({ lineId: match.lineId, name: match.name })}
+                            hitSlop={8}
+                            style={styles.reviewScanLabelBtn}
+                            testID={`scan-label-btn-${match.lineId}`}
+                          >
+                            <Feather name="camera" size={15} color="#D97706" />
+                            <Text style={styles.reviewScanLabelBtnText}>Scan Label</Text>
+                          </Pressable>
+                        </View>
                       </View>
                       <View style={styles.reviewWeightEntryBlock}>
                         <Text style={styles.reviewWeightEntryLabel}>Weight unreadable — enter total weight:</Text>
@@ -1426,6 +1440,32 @@ export default function ResultsScreen() {
           </Text>
         </Pressable>
       </View>
+
+      <CatchWeightScanModal
+        visible={!!cwScanTarget}
+        itemId={cwScanTarget?.lineId ?? ""}
+        lineId={cwScanTarget?.lineId ?? ""}
+        itemName={cwScanTarget?.name ?? ""}
+        sessionId={selectedSessionId ?? ""}
+        currentCount={0}
+        onClose={() => setCwScanTarget(null)}
+        onWeightApplied={() => {}}
+        onWeightRead={(weight) => {
+          const key = cwScanTarget!.lineId;
+          const val = String(weight);
+          setCatchWeightInputs((prev) => {
+            const next = new Map(prev);
+            next.set(key, val);
+            return next;
+          });
+          setCatchWeightOverrides((prev) => {
+            const next = new Map(prev);
+            next.set(key, val);
+            return next;
+          });
+          setCwScanTarget(null);
+        }}
+      />
     </View>
   );
 }
@@ -1545,6 +1585,28 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     color: "#78350F",
     lineHeight: 20,
+  },
+  reviewItemNameWithBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  reviewScanLabelBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+  },
+  reviewScanLabelBtnText: {
+    fontSize: 12,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#D97706",
   },
   reviewCatchWeightBadge: {
     alignSelf: "flex-start",

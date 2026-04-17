@@ -83,6 +83,7 @@ interface CatchWeightScanModalProps {
   currentCount: number;
   onClose: () => void;
   onWeightApplied: (lineId: string, newCount: number) => void;
+  onWeightRead?: (netWeight: number) => void;
 }
 
 export default function CatchWeightScanModal({
@@ -94,6 +95,7 @@ export default function CatchWeightScanModal({
   currentCount,
   onClose,
   onWeightApplied,
+  onWeightRead,
 }: CatchWeightScanModalProps) {
   const insets = useSafeAreaInsets();
   const { backendUrl } = useScan();
@@ -248,6 +250,12 @@ export default function CatchWeightScanModal({
       return;
     }
 
+    if (onWeightRead) {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      hideSheet(() => onWeightRead(weightToApply));
+      return;
+    }
+
     try {
       // Happy path: weight not manually edited — re-send image with applyToLine=true.
       // The server atomically accumulates the weight and returns lineUpdated + newQty.
@@ -306,7 +314,7 @@ export default function CatchWeightScanModal({
     } catch {
       setScanState({ phase: "error", message: "Network error. Could not save weight." });
     }
-  }, [scanState, editedWeight, photoUri, currentCount, backendUrl, getToken, logout, sessionId, lineId, sendCatchWeightRequest, onWeightApplied, onClose, hideSheet]);
+  }, [scanState, editedWeight, photoUri, currentCount, backendUrl, getToken, logout, sessionId, lineId, sendCatchWeightRequest, onWeightApplied, onClose, hideSheet, onWeightRead]);
 
   const handleDiscard = useCallback(() => {
     hideSheet(() => {

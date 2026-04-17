@@ -142,7 +142,7 @@ export default function CameraScreen() {
       setIsUploading(false);
       if (navigateToResults) {
         setFrames([]);
-        router.push("/results");
+        router.replace("/results");
       }
     }
   };
