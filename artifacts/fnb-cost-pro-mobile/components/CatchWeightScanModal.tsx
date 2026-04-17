@@ -271,18 +271,18 @@ export default function CatchWeightScanModal({
       }
 
       // Fallback path: user edited the weight — PATCH the count line directly.
-      // PATCH /api/inventory-count-lines/:lineId is the production endpoint.
-      // { addQty, accumulate: true } → server adds atomically + writes audit entry.
+      // PATCH /api/mobile/sessions/:id/lines/:lineId is the production endpoint.
+      // { addQty } → server adds atomically + writes audit entry.
       const token = await getToken();
       const res = await fetch(
-        `${backendUrl}/api/inventory-count-lines/${lineId}`,
+        `${backendUrl}/api/mobile/sessions/${sessionId}/lines/${lineId}`,
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ addQty: weightToApply, accumulate: true }),
+          body: JSON.stringify({ addQty: weightToApply }),
         }
       );
       if (res.status === 401) { await logout(); return; }

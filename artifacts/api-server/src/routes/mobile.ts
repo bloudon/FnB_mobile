@@ -872,4 +872,57 @@ router.post("/sessions/:sessionId/apply-scan", requireAuth, async (req, res) => 
   });
 });
 
+// PATCH /sessions/:sessionId/lines/:lineId
+// Production-compatible endpoint for confirmed/manually-corrected catch-weight values.
+// body: { addQty: number }
+// Response: { qty: number, lineId: string }
+const PatchCountLineSchema = z.object({
+  addQty: z.number().positive("addQty must be a positive number"),
+});
+
+router.patch(
+  "/sessions/:sessionId/lines/:lineId",
+  requireAuth,
+  async (req, res) => {
+    const { sessionId, lineId: inventoryItemId } = req.params;
+    const companyId = req.user!.companyId;
+
+    const parsed = PatchCountLineSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
+      return;
+    }
+    const { addQty } = parsed.data;
+
+    const session = await db.query.sessions.findFirst({
+      where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+    });
+    if (!session) {
+      res.status(404).json({ error: "Session not found" });
+      return;
+    }
+
+    const [updated] = await db
+      .update(sessionCountLines)
+      .set({
+        currentCount: sql`${sessionCountLines.currentCount}::numeric + ${addQty}`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(sessionCountLines.sessionId, sessionId),
+          eq(sessionCountLines.inventoryItemId, inventoryItemId)
+        )
+      )
+      .returning();
+
+    if (!updated) {
+      res.status(404).json({ error: "Count line not found" });
+      return;
+    }
+
+    res.json({ qty: Number(updated.currentCount), lineId: inventoryItemId });
+  }
+);
+
 export default router;
