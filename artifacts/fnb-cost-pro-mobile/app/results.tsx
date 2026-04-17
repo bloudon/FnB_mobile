@@ -364,10 +364,10 @@ export default function ResultsScreen() {
         if (line) {
           const isCW = !!line.isCatchWeightCategory;
           const unitIsLbs = scanItem.unit === "lbs" || scanItem.unit === "lb";
-          // A catch-weight row is unreliable when the inventory line is catch-weight
-          // AND the returned unit is NOT lbs, or qty looks like a package count.
-          const catchWeightUnreadable =
-            isCW && !unitIsLbs && (scanItem.unit != null || (Math.floor(scanItem.qty) === scanItem.qty && scanItem.qty <= 20));
+          // A catch-weight row is unreliable whenever the inventory line is a
+          // catch-weight category AND the model did not return "lbs"/"lb" as
+          // the unit — including when unit is absent/undefined.
+          const catchWeightUnreadable = isCW && !unitIsLbs;
           pending.push({
             lineId: line.id,
             name: line.name,
