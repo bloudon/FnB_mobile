@@ -183,12 +183,21 @@ function extractLines(json: unknown): SegmentLine[] {
     .filter((l) => l.id && l.name);
 }
 
+// Overlap coefficient: intersection / min(|A|, |B|).
+// Unlike Jaccard, this is not penalised when one set is much larger than the
+// other, so "Boneless Breast" (2 words) correctly matches "FP ABF Chicken
+// Breast" (4 words): 1 shared word / min(2,4) = 0.50.
 function wordOverlapScore(a: string, b: string): number {
-  const wordsA = new Set(a.split(/\W+/).filter(Boolean));
-  const wordsB = new Set(b.split(/\W+/).filter(Boolean));
+  // Strip packaging noise tokens (numbers, "pack", "lb", "lbs", "oz", "kg")
+  // before scoring so they don't dilute the signal.
+  const noise = new Set(["pack", "packs", "lb", "lbs", "oz", "kg", "g", "each", "ea"]);
+  const tokenise = (s: string) =>
+    new Set(s.split(/\W+/).filter((w) => w.length > 0 && !noise.has(w) && !/^\d+$/.test(w)));
+  const wordsA = tokenise(a);
+  const wordsB = tokenise(b);
   const intersection = [...wordsA].filter((w) => wordsB.has(w)).length;
-  const union = new Set([...wordsA, ...wordsB]).size;
-  return union > 0 ? intersection / union : 0;
+  const smaller = Math.min(wordsA.size, wordsB.size);
+  return smaller > 0 ? intersection / smaller : 0;
 }
 
 function bestLineMatch(aiName: string, lines: SegmentLine[]): SegmentLine | null {
@@ -202,12 +211,13 @@ function bestLineMatch(aiName: string, lines: SegmentLine[]): SegmentLine | null
   // 3. Inventory name contains AI name as substring
   const lineContains = lines.find((l) => l.name.toLowerCase().includes(ai));
   if (lineContains) return lineContains;
-  // 4. Word-overlap (Jaccard ≥ 0.25) — handles partial label names like
-  //    "Boneless Breast" matching "FP ABF Chicken Breast" via shared words.
+  // 4. Word-overlap (overlap coefficient ≥ 0.40) — handles partial label
+  //    names. "Boneless Breast" vs "FP ABF Chicken Breast":
+  //    1 shared word / min(2,4) = 0.50 ≥ 0.40 → match.
   let best: { line: SegmentLine; score: number } | null = null;
   for (const l of lines) {
     const score = wordOverlapScore(ai, l.name.toLowerCase());
-    if (score >= 0.25 && (!best || score > best.score)) {
+    if (score >= 0.4 && (!best || score > best.score)) {
       best = { line: l, score };
     }
   }
