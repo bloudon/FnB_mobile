@@ -745,13 +745,7 @@ export default function ResultsScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.reviewTable}>
-              <View style={styles.reviewHeader}>
-                <Text style={[styles.reviewHeaderCell, { flex: 2 }]}>Item</Text>
-                <Text style={styles.reviewHeaderCell}>Current</Text>
-                <Text style={styles.reviewHeaderCell}>Scan</Text>
-                <Text style={styles.reviewHeaderCell}>Final</Text>
-              </View>
+            <View style={styles.reviewCardList}>
               {segmentPending.map((match, i) => {
                 if (skippedUnreliableIds.has(match.lineId)) return null;
                 const isUnreliable = !!match.catchWeightUnreadable;
@@ -767,31 +761,20 @@ export default function ResultsScreen() {
                   : String(finalQty);
 
                 const isOverridden = catchWeightOverrides.has(match.lineId);
+
                 if (isUnreliable && !isOverridden) {
                   const inputVal = catchWeightInputs.get(match.lineId) ?? "";
                   const inputValid = /^\d+(\.\d*)?$/.test(inputVal.trim()) && parseFloat(inputVal) > 0;
                   return (
-                    <View
-                      key={match.lineId}
-                      style={[
-                        styles.reviewRow,
-                        { flexDirection: "column", gap: 6, backgroundColor: "#FEF2F2" },
-                        i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FECACA" },
-                      ]}
-                    >
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                        <Text style={[styles.reviewCatchWeightBadge, { color: "#DC2626" }]}>⚖</Text>
-                        <Text
-                          style={[styles.reviewCell, { textAlign: "left", flex: 1, color: "#DC2626", fontFamily: "Inter_600SemiBold", fontWeight: "600" }]}
-                          numberOfLines={1}
-                        >
-                          {match.name}
-                        </Text>
+                    <View key={match.lineId} style={[styles.reviewItemCard, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}>
+                      <View style={styles.reviewItemNameRow}>
+                        <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEE2E2", borderColor: "#FECACA" }]}>
+                          <Text style={[styles.reviewCatchWeightBadgeText, { color: "#DC2626" }]}>⚖ catch-wt</Text>
+                        </View>
+                        <Text style={[styles.reviewItemName, { color: "#DC2626" }]}>{match.name}</Text>
                       </View>
-                      <View style={styles.reviewUnreliableRow}>
-                        <Text style={styles.reviewUnreliableText} numberOfLines={2}>
-                          Weight unreadable — enter total:
-                        </Text>
+                      <View style={styles.reviewWeightEntryBlock}>
+                        <Text style={styles.reviewWeightEntryLabel}>Weight unreadable — enter total weight:</Text>
                         <TextInput
                           style={styles.catchWeightInput}
                           value={inputVal}
@@ -803,37 +786,39 @@ export default function ResultsScreen() {
                             });
                           }}
                           keyboardType="decimal-pad"
-                          placeholder="lbs"
+                          placeholder="e.g. 3.5 lbs"
                           placeholderTextColor="#FCA5A5"
                           returnKeyType="done"
                           testID={`catch-weight-input-${match.lineId}`}
                         />
-                        <Pressable
-                          onPress={() => {
-                            if (!inputValid) return;
-                            setCatchWeightOverrides((prev) => {
-                              const next = new Map(prev);
-                              next.set(match.lineId, inputVal);
-                              return next;
-                            });
-                          }}
-                          hitSlop={8}
-                          disabled={!inputValid}
-                          style={[
-                            styles.reviewSkipBtn,
-                            { borderColor: inputValid ? "#86EFAC" : "#FECACA", backgroundColor: inputValid ? "#DCFCE7" : "#FEE2E2" },
-                          ]}
-                          testID={`catch-weight-apply-${match.lineId}`}
-                        >
-                          <Text style={[styles.reviewSkipBtnText, { color: inputValid ? "#15803D" : "#DC2626" }]}>Apply</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => setSkippedUnreliableIds((prev) => new Set([...prev, match.lineId]))}
-                          hitSlop={8}
-                          style={styles.reviewSkipBtn}
-                        >
-                          <Text style={styles.reviewSkipBtnText}>Skip</Text>
-                        </Pressable>
+                        <View style={styles.reviewWeightEntryButtons}>
+                          <Pressable
+                            onPress={() => {
+                              if (!inputValid) return;
+                              setCatchWeightOverrides((prev) => {
+                                const next = new Map(prev);
+                                next.set(match.lineId, inputVal);
+                                return next;
+                              });
+                            }}
+                            hitSlop={8}
+                            disabled={!inputValid}
+                            style={[
+                              styles.reviewActionBtn,
+                              { borderColor: inputValid ? "#86EFAC" : "#FECACA", backgroundColor: inputValid ? "#DCFCE7" : "#FEE2E2" },
+                            ]}
+                            testID={`catch-weight-apply-${match.lineId}`}
+                          >
+                            <Text style={[styles.reviewActionBtnText, { color: inputValid ? "#15803D" : "#DC2626" }]}>Apply</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => setSkippedUnreliableIds((prev) => new Set([...prev, match.lineId]))}
+                            hitSlop={8}
+                            style={styles.reviewActionBtn}
+                          >
+                            <Text style={styles.reviewActionBtnText}>Skip</Text>
+                          </Pressable>
+                        </View>
                       </View>
                     </View>
                   );
@@ -846,21 +831,29 @@ export default function ResultsScreen() {
                     ? match.currentCount + overrideQty
                     : overrideQty;
                   return (
-                    <View
-                      key={match.lineId}
-                      style={[
-                        styles.reviewRow,
-                        i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
-                        { backgroundColor: "#FFFBEB" },
-                      ]}
-                    >
-                      <View style={[{ flex: 2 }, styles.reviewNameCell]}>
-                        <Text style={styles.reviewCatchWeightBadge}>⚖</Text>
-                        <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>
+                    <View key={match.lineId} style={[styles.reviewItemCard, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
+                      <View style={styles.reviewItemNameRow}>
+                        <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" }]}>
+                          <Text style={styles.reviewCatchWeightBadgeText}>⚖ catch-wt</Text>
+                        </View>
+                        <Text style={styles.reviewItemName}>{match.name}</Text>
                       </View>
-                      <Text style={styles.reviewCell}>{match.currentCount}</Text>
-                      <Text style={styles.reviewCell}>+{overrideVal} lbs</Text>
-                      <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalQtyOverride} lbs</Text>
+                      <View style={styles.reviewStatRow}>
+                        <View style={styles.reviewStatCell}>
+                          <Text style={styles.reviewStatLabel}>Before</Text>
+                          <Text style={styles.reviewStatValue}>{match.currentCount}</Text>
+                        </View>
+                        <View style={styles.reviewStatDivider} />
+                        <View style={styles.reviewStatCell}>
+                          <Text style={styles.reviewStatLabel}>Scan</Text>
+                          <Text style={styles.reviewStatValue}>+{overrideVal} lbs</Text>
+                        </View>
+                        <View style={styles.reviewStatDivider} />
+                        <View style={styles.reviewStatCell}>
+                          <Text style={styles.reviewStatLabel}>After</Text>
+                          <Text style={[styles.reviewStatValue, styles.reviewStatFinal]}>{finalQtyOverride} lbs</Text>
+                        </View>
+                      </View>
                     </View>
                   );
                 }
@@ -869,33 +862,53 @@ export default function ResultsScreen() {
                   <View
                     key={match.lineId}
                     style={[
-                      styles.reviewRow,
-                      i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
-                      match.isCatchWeightCategory && { backgroundColor: "#FFFBEB" },
+                      styles.reviewItemCard,
+                      match.isCatchWeightCategory
+                        ? { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }
+                        : { backgroundColor: "#FEFCE8", borderColor: "#FDE68A" },
                     ]}
                   >
-                    <View style={[{ flex: 2 }, styles.reviewNameCell]}>
+                    <View style={styles.reviewItemNameRow}>
                       {match.isCatchWeightCategory ? (
-                        <Text style={styles.reviewCatchWeightBadge}>⚖</Text>
+                        <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" }]}>
+                          <Text style={styles.reviewCatchWeightBadgeText}>⚖ catch-wt</Text>
+                        </View>
                       ) : null}
-                      <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>
+                      <Text style={styles.reviewItemName}>{match.name}</Text>
                     </View>
-                    <Text style={styles.reviewCell}>{match.currentCount}</Text>
-                    <Text style={styles.reviewCell}>{scanLabel}</Text>
-                    <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalLabel}</Text>
+                    <View style={styles.reviewStatRow}>
+                      <View style={styles.reviewStatCell}>
+                        <Text style={styles.reviewStatLabel}>Before</Text>
+                        <Text style={styles.reviewStatValue}>{match.currentCount}</Text>
+                      </View>
+                      <View style={styles.reviewStatDivider} />
+                      <View style={styles.reviewStatCell}>
+                        <Text style={styles.reviewStatLabel}>Scan</Text>
+                        <Text style={styles.reviewStatValue}>{scanLabel}</Text>
+                      </View>
+                      <View style={styles.reviewStatDivider} />
+                      <View style={styles.reviewStatCell}>
+                        <Text style={styles.reviewStatLabel}>After</Text>
+                        <Text style={[styles.reviewStatValue, styles.reviewStatFinal]}>{finalLabel}</Text>
+                      </View>
+                    </View>
                   </View>
                 );
               })}
             </View>
 
             {segmentUnmatched.length > 0 && (
-              <View style={{ gap: 4 }}>
+              <View style={{ gap: 8 }}>
                 <Text style={[styles.applyCardSub, { color: "#92400E" }]}>
                   {segmentUnmatched.length} not matched — count manually:
                 </Text>
-                {segmentUnmatched.map((name, i) => (
-                  <Text key={i} style={[styles.applyCardSub, { paddingLeft: 8 }]}>• {name}</Text>
-                ))}
+                <View style={styles.reviewUnmatchedChips}>
+                  {segmentUnmatched.map((name, i) => (
+                    <View key={i} style={styles.reviewUnmatchedChip}>
+                      <Text style={styles.reviewUnmatchedChipText}>{name}</Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             )}
 
@@ -1511,94 +1524,138 @@ const styles = StyleSheet.create({
   modeBtnTextActive: {
     color: "#fff",
   },
-  reviewTable: {
-    borderRadius: 10,
+  reviewCardList: {
+    gap: 10,
+  },
+  reviewItemCard: {
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "#FDE68A",
-    overflow: "hidden",
+    backgroundColor: "#FEFCE8",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
   },
-  reviewHeader: {
-    flexDirection: "row",
-    backgroundColor: "#FEF3C7",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+  reviewItemNameRow: {
     gap: 6,
   },
-  reviewHeaderCell: {
-    flex: 1,
-    fontSize: 11,
+  reviewItemName: {
+    fontSize: 15,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
-    color: "#92400E",
-    textAlign: "center",
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  reviewRow: {
-    flexDirection: "row",
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    gap: 6,
-    backgroundColor: "#FFFBEB",
-  },
-  reviewNameCell: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+    color: "#78350F",
+    lineHeight: 20,
   },
   reviewCatchWeightBadge: {
-    fontSize: 12,
+    alignSelf: "flex-start",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    backgroundColor: "#FEF3C7",
   },
-  reviewCell: {
-    flex: 1,
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    color: "#78350F",
-    textAlign: "center",
+  reviewCatchWeightBadgeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#92400E",
   },
-  reviewFinalCell: {
-    fontFamily: "Inter_700Bold",
-    fontWeight: "700",
-    color: "#059669",
-  },
-  reviewUnreliableRow: {
+  reviewStatRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 0,
+  },
+  reviewStatCell: {
+    flex: 1,
+    alignItems: "center",
+    gap: 2,
+  },
+  reviewStatDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: "#FDE68A",
+    marginHorizontal: 4,
+  },
+  reviewStatLabel: {
+    fontSize: 10,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#92400E",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  reviewStatValue: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: "#78350F",
+  },
+  reviewStatFinal: {
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#059669",
+    fontSize: 15,
+  },
+  reviewWeightEntryBlock: {
     gap: 8,
   },
-  reviewUnreliableText: {
-    flex: 1,
-    fontSize: 12,
+  reviewWeightEntryLabel: {
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
     color: "#991B1B",
-    lineHeight: 16,
+    lineHeight: 18,
   },
-  reviewSkipBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+  reviewWeightEntryButtons: {
+    flexDirection: "column",
+    gap: 8,
+  },
+  reviewActionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: "#FECACA",
     backgroundColor: "#FEE2E2",
+    alignItems: "center",
+    minHeight: 44,
+    justifyContent: "center",
   },
-  reviewSkipBtnText: {
-    fontSize: 12,
+  reviewActionBtnText: {
+    fontSize: 14,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
     color: "#DC2626",
   },
   catchWeightInput: {
-    width: 72,
-    height: 30,
+    width: "100%",
+    height: 44,
     borderWidth: 1,
     borderColor: "#FECACA",
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: "#fff",
-    paddingHorizontal: 8,
-    fontSize: 13,
+    paddingHorizontal: 12,
+    fontSize: 15,
     fontFamily: "Inter_400Regular",
     color: "#111827",
-    textAlign: "center",
+  },
+  reviewUnmatchedChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  reviewUnmatchedChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    backgroundColor: "#FEF3C7",
+  },
+  reviewUnmatchedChipText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+    color: "#92400E",
   },
   applyInputRow: {
     flexDirection: "row",
