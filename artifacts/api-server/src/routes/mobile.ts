@@ -544,11 +544,11 @@ Respond ONLY with valid JSON in this exact shape — no markdown, no explanation
 }
 
 Rules:
-- Identify every product, including sealed protein packages (raw meat, poultry, seafood). For proteins, report the number of packages visible and set unit to "each". The weight for proteins will be recorded separately.
+- Identify every product visible, including sealed protein packages (raw meat, poultry, seafood). Do NOT attempt to count or weigh proteins — set qty to 1 and unit to "each" as a placeholder, and add a note to notes[] naming the protein product (e.g. "Protein label visible: NY Strip Steak Boneless"). The actual weight will be recorded separately.
+- For all non-protein products: count quantities normally and use the appropriate unit (cases, bottles, cans, bags, each, etc.).
 - Merge the same product across multiple frames; do not double-count.
 - Use the most specific product name visible on the label (e.g. "Sysco Canola Oil 1gal" not just "Oil").
 - For confidence: high = label clearly visible, medium = partially obscured, low = estimated from shape/colour.
-- If a non-protein product appears in multiple frames at different levels, average or sum as appropriate.
 - Respond only with the JSON object — no markdown fences.`;
 
 const CATCH_WEIGHT_SYSTEM_PROMPT = `You are a precision label-reading assistant for a restaurant inventory system.
