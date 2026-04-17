@@ -304,7 +304,7 @@ export default function HomeScreen() {
                     <View style={styles.locationRowMain}>
                       <View style={styles.locationRowTop}>
                         <Text
-                          style={[styles.locationName, { color: colors.foreground }]}
+                          style={[styles.locationName, styles.locationNameLink]}
                           numberOfLines={1}
                         >
                           {loc.name}
@@ -312,7 +312,6 @@ export default function HomeScreen() {
                         <Text style={[styles.locationValue, { color: colors.foreground }]}>
                           ${formatMoney(loc.value)}
                         </Text>
-                        <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
                       </View>
                       <View style={styles.locationRowBottom}>
                         <Text style={[styles.locationCounted, { color: colors.mutedForeground }]}>
@@ -568,6 +567,10 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     fontWeight: "500",
     lineHeight: 20,
+  },
+  locationNameLink: {
+    color: "#1B4332",
+    textDecorationLine: "underline",
   },
   locationValue: {
     fontSize: 14,
