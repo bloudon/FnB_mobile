@@ -183,14 +183,35 @@ function extractLines(json: unknown): SegmentLine[] {
     .filter((l) => l.id && l.name);
 }
 
+function wordOverlapScore(a: string, b: string): number {
+  const wordsA = new Set(a.split(/\W+/).filter(Boolean));
+  const wordsB = new Set(b.split(/\W+/).filter(Boolean));
+  const intersection = [...wordsA].filter((w) => wordsB.has(w)).length;
+  const union = new Set([...wordsA, ...wordsB]).size;
+  return union > 0 ? intersection / union : 0;
+}
+
 function bestLineMatch(aiName: string, lines: SegmentLine[]): SegmentLine | null {
   const ai = aiName.toLowerCase();
+  // 1. Exact match
   const exact = lines.find((l) => l.name.toLowerCase() === ai);
   if (exact) return exact;
+  // 2. AI name contains inventory name as substring
   const aiContains = lines.find((l) => ai.includes(l.name.toLowerCase()));
   if (aiContains) return aiContains;
+  // 3. Inventory name contains AI name as substring
   const lineContains = lines.find((l) => l.name.toLowerCase().includes(ai));
   if (lineContains) return lineContains;
+  // 4. Word-overlap (Jaccard ≥ 0.25) — handles partial label names like
+  //    "Boneless Breast" matching "FP ABF Chicken Breast" via shared words.
+  let best: { line: SegmentLine; score: number } | null = null;
+  for (const l of lines) {
+    const score = wordOverlapScore(ai, l.name.toLowerCase());
+    if (score >= 0.25 && (!best || score > best.score)) {
+      best = { line: l, score };
+    }
+  }
+  if (best) return best.line;
   return null;
 }
 

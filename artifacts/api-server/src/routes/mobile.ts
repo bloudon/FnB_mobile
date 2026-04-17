@@ -547,6 +547,7 @@ Rules:
 - Use the most specific product name visible on the label (e.g. "Sysco Canola Oil 1gal" not just "Oil").
 - For confidence: high = label clearly visible, medium = partially obscured, low = estimated from shape/colour.
 - If a product appears in multiple frames at different levels, average or sum as appropriate.
+- For sealed protein packages (meat, poultry, seafood) that show a NET WT, NET WEIGHT, or NW field on a retail or butcher/thermal weight label, use the printed net weight as qty and set unit to "lbs". Do NOT count package units (e.g. do not return qty 1 unit "pack"). Example: a label showing "NET WT 2.68 LB" should produce qty 2.68 unit "lbs".
 - Respond only with the JSON object — no markdown fences.`;
 
 const CATCH_WEIGHT_SYSTEM_PROMPT = `You are a precision label-reading assistant for a restaurant inventory system.
