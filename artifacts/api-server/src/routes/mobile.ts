@@ -544,17 +544,24 @@ Respond ONLY with valid JSON in this exact shape — no markdown, no explanation
 }
 
 CRITICAL RULE — CATCH-WEIGHT PROTEINS (read this before anything else):
-Sealed protein packages (raw meat, poultry, seafood) carry a NET WT / NET WEIGHT / NW printed on a retail or butcher/thermal weight label. These are catch-weight items — each package has a unique weight.
-For catch-weight items you MUST:
-1. READ the NET WT value printed on every visible package label.
-2. SUM those net weights across ALL visible packages of the same product. Do NOT count the number of packages.
-3. Set unit to "lbs" and catchWeight to true.
-4. If you can read some but not all labels, sum only the ones you can read and set confidence to "medium".
-5. If you cannot read any NET WT label for a product, set qty to null, unit to "lbs", catchWeight to true, and confidence to "low".
+Sealed protein packages (raw meat, poultry, seafood) are catch-weight items — each package has a unique weight printed on its label. Counting packages is NEVER acceptable for proteins.
+For every protein item you MUST:
+1. Actively search every visible package label for a NET WT / NET WEIGHT / NW / Lbs field.
+2. If you can read at least one NET WT: SUM those net weights. Set unit "lbs", catchWeight true, confidence "high" or "medium".
+3. If you can see the product but CANNOT read any NET WT value (label angle, blur, cropping, or weight field not shown): set qty to null, unit "lbs", catchWeight true, confidence "low". This applies even if the product name is perfectly legible.
+4. catchWeight must be true for every protein item without exception.
 
-Example: two packages of Boneless Skinless Chicken Breast are visible — one label reads "NET WT 5.43 LB" and the other "NET WT 5.11 LB".
-Correct output: { "name": "Boneless Skinless Chicken Breast", "qty": 10.54, "unit": "lbs", "confidence": "high", "catchWeight": true }
-WRONG output:  { "name": "Boneless Skinless Chicken Breast", "qty": 2, "unit": "packs", "confidence": "high", "catchWeight": false }
+WRONG in every case: returning qty = number of packages, unit = "package"/"each"/"packs", or catchWeight = false for a protein.
+
+Example A — NET WT readable on two packages:
+  Image: two Boneless Skinless Chicken Breast packages, labels read "NET WT 5.43 LB" and "NET WT 5.11 LB".
+  Correct: { "name": "Boneless Skinless Chicken Breast", "qty": 10.54, "unit": "lbs", "confidence": "high", "catchWeight": true }
+  WRONG:   { "name": "Boneless Skinless Chicken Breast", "qty": 2, "unit": "packs", "confidence": "high", "catchWeight": false }
+
+Example B — Label clearly visible but NET WT not readable (only product name is legible):
+  Image: one Boneless Skinless Chicken Breast package — label is clear but NET WT field is cut off / not shown.
+  Correct: { "name": "Boneless Skinless Chicken Breast", "qty": null, "unit": "lbs", "confidence": "low", "catchWeight": true }
+  WRONG:   { "name": "Boneless Skinless Chicken Breast", "qty": 1, "unit": "package", "confidence": "high", "catchWeight": false }
 
 Additional rules:
 - Merge the same product across multiple frames; do not double-count.

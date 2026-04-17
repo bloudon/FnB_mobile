@@ -27,7 +27,7 @@ type InventoryItem = {
 
 type ScanItem = {
   name: string;
-  qty: number;
+  qty: number | null;
   unit?: string;
   catchWeight?: boolean;
 };
@@ -44,7 +44,7 @@ type SegmentLine = {
 type SegmentPendingMatch = {
   lineId: string;
   name: string;
-  scanQty: number;
+  scanQty: number | null;
   currentCount: number;
   isCatchWeightCategory?: boolean;
   unit?: string;
@@ -148,8 +148,9 @@ function extractScanItems(data: unknown): ScanItem[] {
           const rawUnit = o["unit"];
           const unit = typeof rawUnit === "string" && rawUnit.trim() ? rawUnit.trim().toLowerCase() : undefined;
           const catchWeight = o["catchWeight"] === true;
-          if (name && !isNaN(qty) && qty >= 0) {
-            return [{ name, qty, unit, catchWeight }];
+          const qtyOrNull: number | null = isNaN(qty) ? null : qty;
+          if (name && (qtyOrNull !== null && qtyOrNull >= 0 || catchWeight)) {
+            return [{ name, qty: qtyOrNull, unit, catchWeight }];
           }
         }
         return [];
@@ -366,10 +367,11 @@ export default function ResultsScreen() {
         if (line) {
           const isCW = !!line.isCatchWeightCategory;
           const unitIsLbs = scanItem.unit === "lbs" || scanItem.unit === "lb";
-          // A catch-weight row is unreliable whenever the inventory line is a
-          // catch-weight category AND the model did not return "lbs"/"lb" as
-          // the unit — including when unit is absent/undefined.
-          const catchWeightUnreadable = isCW && !unitIsLbs;
+          // A catch-weight row is unreliable when:
+          //  • the inventory line is a catch-weight category AND
+          //  • the model did not return "lbs"/"lb" as the unit (including absent/undefined)
+          //  • OR the model returned unit "lbs" but qty is null (NET WT not readable)
+          const catchWeightUnreadable = isCW && (!unitIsLbs || scanItem.qty === null);
           pending.push({
             lineId: line.id,
             name: line.name,
@@ -407,7 +409,7 @@ export default function ResultsScreen() {
       const body = {
         lines: saveable.map((match) => {
           const overrideStr = catchWeightOverrides.get(match.lineId);
-          const qty = overrideStr !== undefined ? parseFloat(overrideStr) : match.scanQty;
+          const qty = overrideStr !== undefined ? parseFloat(overrideStr) : (match.scanQty ?? 0);
           return { lineId: match.lineId, qty };
         }),
         mode: segmentMode === "add" ? "add" : "set",
@@ -756,12 +758,13 @@ export default function ResultsScreen() {
               {segmentPending.map((match, i) => {
                 if (skippedUnreliableIds.has(match.lineId)) return null;
                 const isUnreliable = !!match.catchWeightUnreadable;
+                const scanQtyNum = match.scanQty ?? 0;
                 const finalQty = segmentMode === "add"
-                  ? match.currentCount + match.scanQty
-                  : match.scanQty;
+                  ? match.currentCount + scanQtyNum
+                  : scanQtyNum;
                 const scanLabel = match.unit
-                  ? `+${match.scanQty} ${match.unit}`
-                  : `+${match.scanQty}`;
+                  ? `+${match.scanQty ?? "?"} ${match.unit}`
+                  : `+${match.scanQty ?? "?"}`;
                 const finalLabel = match.unit
                   ? `${finalQty} ${match.unit}`
                   : String(finalQty);
