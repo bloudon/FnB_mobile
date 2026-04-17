@@ -270,27 +270,32 @@ export default function CatchWeightScanModal({
         return;
       }
 
-      // Fallback path: user edited the weight — use the apply-scan endpoint with
-      // the corrected value (accumulate mode).
+      // Fallback path: user edited the weight — PATCH the count line directly.
+      // PATCH /api/inventory-count-lines/:lineId is the production endpoint.
+      // { addQty, accumulate: true } → server adds atomically + writes audit entry.
       const token = await getToken();
       const res = await fetch(
-        `${backendUrl}/api/mobile/sessions/${sessionId}/apply-scan`,
+        `${backendUrl}/api/inventory-count-lines/${lineId}`,
         {
-          method: "POST",
+          method: "PATCH",
           headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ lineId, weight: weightToApply, mode: "add" }),
+          body: JSON.stringify({ addQty: weightToApply, accumulate: true }),
         }
       );
       if (res.status === 401) { await logout(); return; }
+      if (res.status === 403) {
+        setScanState({ phase: "error", message: "Session is locked or you are not assigned to this store." });
+        return;
+      }
       if (res.ok) {
         const responseData = await res.json().catch(() => ({}));
-        const lines: Array<{ lineId: string; newQty: number }> =
-          Array.isArray(responseData?.lines) ? responseData.lines : [];
-        const match = lines.find((l) => l.lineId === lineId);
-        const newQty = match?.newQty ?? Math.round((currentCount + weightToApply) * 1000) / 1000;
+        const newQty =
+          typeof responseData?.qty === "number"
+            ? responseData.qty
+            : Math.round((currentCount + weightToApply) * 1000) / 1000;
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setScanState({ phase: "saved", newCount: newQty, unit: scanUnit });
         onWeightApplied(lineId, newQty);
