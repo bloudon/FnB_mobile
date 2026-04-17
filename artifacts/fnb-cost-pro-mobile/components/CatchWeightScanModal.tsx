@@ -15,6 +15,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -71,11 +72,12 @@ type ScanState =
   | { phase: "result"; weight: number; unit: string | null; confidence: Confidence | null }
   | { phase: "error"; message: string }
   | { phase: "saving" }
-  | { phase: "saved"; newCount: number };
+  | { phase: "saved"; newCount: number; unit: string | null };
 
 interface CatchWeightScanModalProps {
   visible: boolean;
   itemId: string;
+  lineId: string;
   itemName: string;
   sessionId: string;
   currentCount: number;
@@ -86,6 +88,7 @@ interface CatchWeightScanModalProps {
 export default function CatchWeightScanModal({
   visible,
   itemId,
+  lineId,
   itemName,
   sessionId,
   currentCount,
@@ -100,11 +103,17 @@ export default function CatchWeightScanModal({
   const [facing] = useState<CameraType>("back");
   const [scanState, setScanState] = useState<ScanState>({ phase: "camera" });
   const sheetAnim = useRef(new Animated.Value(0)).current;
+  // Buffer the photo so the confirm step can re-send it with applyToLine=true
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  // Tracks user-edited weight for medium/low confidence flows (null = use extracted value)
+  const [editedWeight, setEditedWeight] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) {
       setScanState({ phase: "camera" });
       sheetAnim.setValue(0);
+      setPhotoUri(null);
+      setEditedWeight(null);
     }
   }, [visible, sheetAnim]);
 
@@ -125,28 +134,23 @@ export default function CatchWeightScanModal({
     }).start(() => cb?.());
   }, [sheetAnim]);
 
-  const handleCapture = useCallback(async () => {
-    if (!cameraRef.current || scanState.phase !== "camera") return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const photo = await cameraRef.current.takePictureAsync({
-      quality: 0.8,
-      skipProcessing: false,
-    });
-    if (!photo) return;
-
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setScanState({ phase: "uploading" });
-
-    try {
+  const sendCatchWeightRequest = useCallback(
+    async (
+      uri: string,
+      opts: { applyToLine?: boolean } = {}
+    ): Promise<{ status: number; data: unknown }> => {
       const formData = new FormData();
       formData.append("image", {
-        uri: photo.uri,
+        uri,
         name: "image_0.jpg",
         type: "image/jpeg",
       } as unknown as Blob);
       formData.append("sessionId", sessionId);
       formData.append("itemId", itemId);
-      formData.append("lineId", itemId);
+      formData.append("lineId", lineId);
+      if (opts.applyToLine) {
+        formData.append("applyToLine", "true");
+      }
 
       const authToken = await getToken();
       const url = `${backendUrl}/api/mobile/catch-weight-scan`;
@@ -171,21 +175,38 @@ export default function CatchWeightScanModal({
 
       if (xhrResult.status === 401) {
         await logout();
-        return;
+        return { status: 401, data: null };
       }
 
       let data: unknown;
       if (xhrResult.contentType.includes("application/json")) {
-        try {
-          data = JSON.parse(xhrResult.body);
-        } catch {
-          data = xhrResult.body;
-        }
+        try { data = JSON.parse(xhrResult.body); } catch { data = xhrResult.body; }
       } else {
         data = xhrResult.body;
       }
+      return { status: xhrResult.status, data };
+    },
+    [sessionId, itemId, lineId, backendUrl, getToken, logout]
+  );
 
-      if (xhrResult.status >= 200 && xhrResult.status < 300) {
+  const handleCapture = useCallback(async () => {
+    if (!cameraRef.current || scanState.phase !== "camera") return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const photo = await cameraRef.current.takePictureAsync({
+      quality: 0.8,
+      skipProcessing: false,
+    });
+    if (!photo) return;
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setScanState({ phase: "uploading" });
+    setPhotoUri(photo.uri);
+    setEditedWeight(null);
+
+    try {
+      const { status, data } = await sendCatchWeightRequest(photo.uri);
+
+      if (status >= 200 && status < 300) {
         const weight = parseCatchWeight(data);
         if (weight !== null) {
           const confidence = parseCatchWeightConfidence(data);
@@ -196,10 +217,10 @@ export default function CatchWeightScanModal({
           setScanState({ phase: "error", message: "Could not read weight from label. Try again." });
           showSheet();
         }
-      } else {
+      } else if (status !== 401) {
         setScanState({
           phase: "error",
-          message: `Server returned an error (${xhrResult.status}). Try again.`,
+          message: `Server returned an error (${status}). Try again.`,
         });
         showSheet();
       }
@@ -210,15 +231,47 @@ export default function CatchWeightScanModal({
       });
       showSheet();
     }
-  }, [scanState, sessionId, itemId, backendUrl, getToken, logout, showSheet]);
+  }, [scanState, sendCatchWeightRequest, showSheet]);
 
   const handleConfirm = useCallback(async () => {
     if (scanState.phase !== "result") return;
-    const weight = scanState.weight;
     setScanState({ phase: "saving" });
 
+    const extractedWeight = scanState.weight;
+    const scanUnit = scanState.unit;
+    const weightToApply = editedWeight !== null
+      ? parseFloat(editedWeight)
+      : extractedWeight;
+
+    if (isNaN(weightToApply) || weightToApply <= 0) {
+      setScanState({ phase: "error", message: "Invalid weight value. Please enter a positive number." });
+      return;
+    }
+
     try {
-      const newCount = Math.round((currentCount + weight) * 1000) / 1000;
+      // Happy path: weight not manually edited — re-send image with applyToLine=true.
+      // The server atomically accumulates the weight and returns lineUpdated + newQty.
+      if (editedWeight === null && photoUri) {
+        const { status, data } = await sendCatchWeightRequest(photoUri, { applyToLine: true });
+        if (status === 401) return;
+        if (status >= 200 && status < 300) {
+          const obj = data as Record<string, unknown> | null;
+          const newQty =
+            typeof obj?.["newQty"] === "number"
+              ? obj["newQty"]
+              : Math.round((currentCount + extractedWeight) * 1000) / 1000;
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setScanState({ phase: "saved", newCount: newQty, unit: scanUnit });
+          onWeightApplied(lineId, newQty);
+          setTimeout(() => hideSheet(() => onClose()), 900);
+          return;
+        }
+        setScanState({ phase: "error", message: `Failed to apply weight (${status}).` });
+        return;
+      }
+
+      // Fallback path: user edited the weight — use the apply-scan endpoint with
+      // the corrected value (accumulate mode).
       const token = await getToken();
       const res = await fetch(
         `${backendUrl}/api/mobile/sessions/${sessionId}/apply-scan`,
@@ -228,38 +281,32 @@ export default function CatchWeightScanModal({
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ lineId: itemId, weight }),
+          body: JSON.stringify({ lineId, weight: weightToApply, mode: "add" }),
         }
       );
-
-      if (res.status === 401) {
-        await logout();
-        return;
-      }
-
+      if (res.status === 401) { await logout(); return; }
       if (res.ok) {
+        const responseData = await res.json().catch(() => ({}));
+        const lines: Array<{ lineId: string; newQty: number }> =
+          Array.isArray(responseData?.lines) ? responseData.lines : [];
+        const match = lines.find((l) => l.lineId === lineId);
+        const newQty = match?.newQty ?? Math.round((currentCount + weightToApply) * 1000) / 1000;
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setScanState({ phase: "saved", newCount });
-        onWeightApplied(itemId, newCount);
-        setTimeout(() => {
-          hideSheet(() => {
-            onClose();
-          });
-        }, 900);
+        setScanState({ phase: "saved", newCount: newQty, unit: scanUnit });
+        onWeightApplied(lineId, newQty);
+        setTimeout(() => hideSheet(() => onClose()), 900);
       } else {
-        setScanState({
-          phase: "error",
-          message: `Failed to save weight. (${res.status})`,
-        });
+        setScanState({ phase: "error", message: `Failed to save weight. (${res.status})` });
       }
     } catch {
       setScanState({ phase: "error", message: "Network error. Could not save weight." });
     }
-  }, [scanState, currentCount, backendUrl, getToken, logout, sessionId, itemId, onWeightApplied, onClose, hideSheet]);
+  }, [scanState, editedWeight, photoUri, currentCount, backendUrl, getToken, logout, sessionId, lineId, sendCatchWeightRequest, onWeightApplied, onClose, hideSheet]);
 
   const handleDiscard = useCallback(() => {
     hideSheet(() => {
       setScanState({ phase: "camera" });
+      setEditedWeight(null);
     });
   }, [hideSheet]);
 
@@ -381,77 +428,90 @@ export default function CatchWeightScanModal({
         ]}
         testID="cw-result-sheet"
       >
-        {scanState.phase === "result" && (
-          <>
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHeader}>
-              <View style={styles.sheetIconWrap}>
-                <Text style={styles.sheetIcon}>⚖</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetTitle}>Label Scanned</Text>
-                <Text style={styles.sheetItemName} numberOfLines={1}>{itemName}</Text>
-              </View>
-              {scanState.confidence && (
-                <View
-                  style={[
-                    styles.confidenceBadge,
-                    {
-                      backgroundColor:
-                        scanState.confidence === "high"
-                          ? "#DCFCE7"
-                          : scanState.confidence === "medium"
-                          ? "#FEF3C7"
-                          : "#FEE2E2",
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.confidenceText,
-                      {
-                        color:
-                          scanState.confidence === "high"
-                            ? "#166534"
-                            : scanState.confidence === "medium"
-                            ? "#92400E"
-                            : "#991B1B",
-                      },
-                    ]}
-                  >
-                    {scanState.confidence} confidence
+        {scanState.phase === "result" && (() => {
+          const conf = scanState.confidence;
+          const isLow = conf === "low";
+          const isMedium = conf === "medium";
+          const isEditable = isLow || isMedium;
+          const displayWeight = editedWeight ?? String(scanState.weight);
+          const confBg = conf === "high" ? "#DCFCE7" : conf === "medium" ? "#FEF3C7" : "#FEE2E2";
+          const confColor = conf === "high" ? "#166534" : conf === "medium" ? "#92400E" : "#991B1B";
+          return (
+            <>
+              <View style={styles.sheetHandle} />
+
+              {/* Low confidence warning banner */}
+              {isLow && (
+                <View style={styles.lowConfWarning}>
+                  <Feather name="alert-triangle" size={14} color="#991B1B" />
+                  <Text style={styles.lowConfWarningText}>
+                    Low confidence — please verify before applying
                   </Text>
                 </View>
               )}
-            </View>
 
-            <View style={styles.weightRow}>
-              <Text style={styles.weightLabel}>Read Weight</Text>
-              <Text style={styles.weightValue}>
-                {scanState.weight} {scanState.unit ?? "kg"}
-              </Text>
-            </View>
+              <View style={styles.sheetHeader}>
+                <View style={styles.sheetIconWrap}>
+                  <Text style={styles.sheetIcon}>⚖</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sheetTitle}>Label Scanned</Text>
+                  <Text style={styles.sheetItemName} numberOfLines={1}>{itemName}</Text>
+                </View>
+                {conf && (
+                  <View style={[styles.confidenceBadge, { backgroundColor: confBg }]}>
+                    <Text style={[styles.confidenceText, { color: confColor }]}>
+                      {conf} confidence
+                    </Text>
+                  </View>
+                )}
+              </View>
 
-            <View style={styles.sheetActions}>
-              <Pressable
-                style={({ pressed }) => [styles.discardBtn, { opacity: pressed ? 0.7 : 1 }]}
-                onPress={handleDiscard}
-                testID="cw-discard-btn"
-              >
-                <Feather name="rotate-ccw" size={16} color="#6B7280" />
-                <Text style={styles.discardBtnText}>Discard</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.confirmBtn, { opacity: pressed ? 0.85 : 1 }]}
-                onPress={handleConfirm}
-                testID="cw-confirm-btn"
-              >
-                <Feather name="check" size={16} color="#fff" />
-                <Text style={styles.confirmBtnText}>Confirm Weight</Text>
-              </Pressable>
-            </View>
-          </>
-        )}
+              {/* Weight — read-only for high, editable for medium/low */}
+              <View style={styles.weightRow}>
+                <Text style={styles.weightLabel}>Read Weight</Text>
+                {isEditable ? (
+                  <View style={styles.weightEditRow}>
+                    <TextInput
+                      style={styles.weightInput}
+                      value={displayWeight}
+                      onChangeText={(v) => setEditedWeight(v)}
+                      keyboardType="decimal-pad"
+                      selectTextOnFocus
+                      testID="cw-weight-input"
+                    />
+                    <Text style={styles.weightUnitLabel}>{scanState.unit ?? "lbs"}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.weightValue}>
+                    {scanState.weight} {scanState.unit ?? "lbs"}
+                  </Text>
+                )}
+              </View>
+
+              <View style={styles.sheetActions}>
+                <Pressable
+                  style={({ pressed }) => [styles.discardBtn, { opacity: pressed ? 0.7 : 1 }]}
+                  onPress={handleDiscard}
+                  testID="cw-discard-btn"
+                >
+                  <Feather name="rotate-ccw" size={16} color="#6B7280" />
+                  <Text style={styles.discardBtnText}>Discard</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [styles.confirmBtn, { opacity: pressed ? 0.85 : 1 }]}
+                  onPress={handleConfirm}
+                  testID="cw-confirm-btn"
+                >
+                  <Feather name="check" size={16} color="#fff" />
+                  <Text style={styles.confirmBtnText}>
+                    {isMedium ? "Confirm Weight" : "Apply Weight"}
+                  </Text>
+                </Pressable>
+              </View>
+            </>
+          );
+        })()}
 
         {scanState.phase === "saving" && (
           <>
@@ -473,7 +533,7 @@ export default function CatchWeightScanModal({
               <View>
                 <Text style={styles.savedTitle}>Weight Applied</Text>
                 <Text style={styles.savedSub}>
-                  New total: {scanState.newCount} kg
+                  New total: {scanState.newCount} {scanState.unit ?? "lbs"}
                 </Text>
               </View>
             </View>
@@ -814,6 +874,43 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
     color: "#0A0A0A",
+  },
+  weightEditRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  weightInput: {
+    fontSize: 22,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#0A0A0A",
+    borderBottomWidth: 2,
+    borderBottomColor: "#1B4332",
+    minWidth: 72,
+    textAlign: "right",
+    paddingVertical: 2,
+  },
+  weightUnitLabel: {
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    color: "#6B7280",
+  },
+  lowConfWarning: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FEE2E2",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 4,
+  },
+  lowConfWarningText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#991B1B",
+    flex: 1,
   },
 
   sheetActions: {

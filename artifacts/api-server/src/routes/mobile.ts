@@ -670,6 +670,10 @@ router.post(
 
 const CatchWeightScanBodySchema = z.object({
   mode: z.enum(["catchWeight"]).optional(),
+  applyToLine: z.string().optional(),
+  lineId: z.string().optional(),
+  sessionId: z.string().optional(),
+  itemId: z.string().optional(),
 });
 
 const ApplyScanSchema = z.object({
@@ -756,13 +760,54 @@ router.post(
       rawConf === "high" || rawConf === "low" ? rawConf : "none";
     const weightUnit = typeof obj["unit"] === "string" ? obj["unit"] : "lb";
 
-    res.json({
+    const baseResponse = {
       netWeight,
       weightUnit,
       packageCount: files.length,
       confidence,
       rawText: jsonStr,
-    });
+    };
+
+    // If applyToLine=true was requested, atomically accumulate onto the count line
+    const { applyToLine, lineId: bodyLineId, sessionId: bodySessionId } = bodyParsed.data;
+    if (applyToLine === "true" && netWeight !== null && bodyLineId && bodySessionId) {
+      const companyId = req.user!.companyId;
+
+      const session = await db.query.sessions.findFirst({
+        where: and(eq(sessions.id, bodySessionId), eq(sessions.companyId, companyId)),
+      });
+
+      if (!session) {
+        res.status(404).json({ error: "Session not found" });
+        return;
+      }
+
+      const [line] = await db
+        .insert(sessionCountLines)
+        .values({
+          sessionId: bodySessionId,
+          inventoryItemId: bodyLineId,
+          currentCount: String(netWeight),
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [sessionCountLines.sessionId, sessionCountLines.inventoryItemId],
+          set: {
+            currentCount: sql`${sessionCountLines.currentCount}::numeric + ${netWeight}`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+
+      res.json({
+        ...baseResponse,
+        lineUpdated: true,
+        newQty: Number(line.currentCount),
+      });
+      return;
+    }
+
+    res.json(baseResponse);
   }
 );
 

@@ -1,0 +1,109 @@
+Here are the complete catch-weight specs for the mobile dev team:
+
+Mobile Catch-Weight Scanning — Full Specification
+What "catch weight" means in this system
+Catch-weight items are proteins (meat, poultry, seafood) where each package has a different actual weight printed on its label. You don't count "2 packs of chicken breast" — you count "4.73 lbs + 3.91 lbs + 5.12 lbs" by scanning each label individually. The inventory line accumulates the total weight.
+
+How items are flagged as catch-weight
+The category carries the flag, not the individual item.
+
+Every item returned from GET /api/mobile/sessions/:id/items includes:
+
+{
+  "id": "<lineId>",
+  "inventoryItemId": "<uuid>",
+  "name": "Chicken Breast",
+  "quantity": 0,
+  "unit": "lb.",
+  "value": 0.00,
+  "categoryName": "Proteins",
+  "isCatchWeightCategory": true,
+  "locationId": "<uuid>",
+  "locationName": "Walk-In Cooler"
+}
+
+isCatchWeightCategory: true is the signal to the app that this item should trigger the catch-weight scan UI instead of a standard number input.
+
+The dedicated scan endpoint
+POST /api/mobile/catch-weight-scan
+Purpose: User photographs one physical label → server reads the net weight → app accumulates it onto the count line.
+
+Request — multipart/form-data:
+
+Field	Type	Required	Description
+image	file	✅	JPEG, PNG, or WebP photo of the label
+itemId	string (UUID)	optional	Inventory item UUID — improves GPT accuracy when present
+lineId	string (UUID)	optional	Count line UUID — required if applyToLine=true
+sessionId	string (UUID)	optional	Count session UUID — required if applyToLine=true
+applyToLine	"true"	optional	When present, atomically adds the extracted weight to the line
+Response (standard):
+
+{
+  "netWeight": 2.68,
+  "weightUnit": "lbs",
+  "packageCount": null,
+  "weightPerPackage": null,
+  "productName": "Chicken Thigh Bone-In",
+  "confidence": "high",
+  "rawText": "CHICKEN THIGH BONE-IN, NET WT 2.68 LB"
+}
+
+Response (when applyToLine=true and write succeeded):
+
+{
+  "netWeight": 2.68,
+  "weightUnit": "lbs",
+  "packageCount": null,
+  "weightPerPackage": null,
+  "productName": "Chicken Thigh Bone-In",
+  "confidence": "high",
+  "rawText": "CHICKEN THIGH BONE-IN, NET WT 2.68 LB",
+  "lineUpdated": true,
+  "newQty": 8.41
+}
+
+When applyToLine=true:
+
+The server validates the session belongs to this company and is not locked
+Validates the user is assigned to the session's store
+Adds netWeight to the existing line qty (accumulates — does not replace)
+Creates an entry record in inventory_count_entries for the audit trail
+Returns lineUpdated: true and newQty (the new running total)
+Recommended UX flow for catch-weight items
+Item row (isCatchWeightCategory = true)
+    └─ Tap item
+        └─ Show count UI with:
+              [Running total: 8.41 lb.]   ← current quantity
+              [Scan Label]  [Enter Manually]
+                   │
+                   └─ Camera opens → user photographs label
+                         │
+                         POST /api/mobile/catch-weight-scan
+                         (image + itemId + lineId + sessionId + applyToLine=true)
+                               │
+                               ├─ Success → show extracted weight as toast/banner
+                               │             "Added 2.68 lb — Total: 11.09 lb"
+                               │             Update running total in UI
+                               │
+                               └─ Failure/low confidence → show extracted value
+                                             let user confirm or correct before applying
+
+Multiple packages: The user can scan as many labels as needed. Each scan adds to the running total (accumulate mode). This matches what the "+" button does in the web count session.
+
+How the general sweep-scan relates
+The sweep scan (POST /api/mobile/sweep-scan) is for photographing a whole shelf of mixed items at once. As of today's backend update, the sweep scan's GPT prompt now includes this rule:
+
+For sealed protein packages with a NET WT / NET WEIGHT / NW label, use the printed net weight as qty and set unit to "lbs" — do NOT return qty: 1, unit: "pack".
+
+This means sweep scans that happen to capture a protein label in the frame will now return the correct weight instead of a unit count. However, the dedicated catch-weight scan endpoint is still the right choice for protein counting — it uses a more focused GPT prompt, is optimised for label OCR, and supports the applyToLine atomic write.
+
+Summary table
+Scenario	Endpoint	applyToLine
+Scan one protein label, let user confirm first	catch-weight-scan	omit
+Scan one protein label and immediately add to line	catch-weight-scan	"true"
+Photograph a whole shelf (mixed items)	sweep-scan	n/a
+Confidence handling recommendation
+confidence	Suggested behaviour
+"high"	Auto-apply if applyToLine=true, or show with a single-tap confirm
+"medium"	Show the extracted value in an editable field, require explicit confirm
+"low"	Show a warning, let user type the weight manually

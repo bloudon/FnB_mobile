@@ -547,7 +547,8 @@ export default function CountScreen() {
       {cwModalItem && id && (
         <CatchWeightScanModal
           visible={!!cwModalItem}
-          itemId={cwModalItem.id}
+          itemId={cwModalItem.inventoryItemId}
+          lineId={cwModalItem.id}
           itemName={cwModalItem.name}
           sessionId={id}
           currentCount={localCounts[cwModalItem.id] ?? cwModalItem.currentCount}
