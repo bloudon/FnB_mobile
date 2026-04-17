@@ -1451,7 +1451,9 @@ export default function ResultsScreen() {
         onClose={() => setCwScanTarget(null)}
         onWeightApplied={() => {}}
         onWeightRead={(weight) => {
-          const key = cwScanTarget!.lineId;
+          const target = cwScanTarget;
+          if (!target) return;
+          const key = target.lineId;
           const val = String(weight);
           setCatchWeightInputs((prev) => {
             const next = new Map(prev);
