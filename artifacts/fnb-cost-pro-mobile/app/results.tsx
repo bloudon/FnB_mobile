@@ -184,7 +184,7 @@ function extractLines(json: unknown): SegmentLine[] {
         id: String(raw.id ?? raw.inventoryItemId ?? raw.inventory_item_id ?? ""),
         name: String(raw.name ?? "").trim(),
         currentCount,
-        isCatchWeightCategory: !!(raw.isCatchWeightCategory ?? raw.is_catch_weight_category),
+        isCatchWeightCategory: !!(raw.isCatchWeightCategory ?? raw.is_catch_weight_category ?? raw.isTareWeightCategory ?? raw.is_tare_weight_category),
       };
     })
     .filter((l) => l.id && l.name);
