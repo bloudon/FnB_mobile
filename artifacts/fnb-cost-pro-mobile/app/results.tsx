@@ -28,6 +28,8 @@ type InventoryItem = {
 type ScanItem = {
   name: string;
   qty: number;
+  unit?: string;
+  catchWeight?: boolean;
 };
 
 type ApplyMode = "replace" | "add";
@@ -45,6 +47,8 @@ type SegmentPendingMatch = {
   scanQty: number;
   currentCount: number;
   isCatchWeightCategory?: boolean;
+  unit?: string;
+  catchWeightUnreadable?: boolean;
 };
 
 type SegmentApplyResult = {
@@ -141,8 +145,11 @@ function extractScanItems(data: unknown): ScanItem[] {
               : typeof rawQty === "string"
               ? parseFloat(rawQty)
               : NaN;
+          const rawUnit = o["unit"];
+          const unit = typeof rawUnit === "string" && rawUnit.trim() ? rawUnit.trim().toLowerCase() : undefined;
+          const catchWeight = o["catchWeight"] === true;
           if (name && !isNaN(qty) && qty >= 0) {
-            return [{ name, qty }];
+            return [{ name, qty, unit, catchWeight }];
           }
         }
         return [];
@@ -308,6 +315,7 @@ export default function ResultsScreen() {
   const [segmentMode, setSegmentMode] = useState<ApplyMode>("add");
   const [segmentApplying, setSegmentApplying] = useState(false);
   const [segmentResult, setSegmentResult] = useState<SegmentApplyResult | null>(null);
+  const [skippedUnreliableIds, setSkippedUnreliableIds] = useState<Set<string>>(new Set());
   const segmentFetchAttempted = useRef(false);
 
   useEffect(() => {
@@ -354,17 +362,26 @@ export default function ResultsScreen() {
       for (const scanItem of scanItems) {
         const line = bestLineMatch(scanItem.name, lines);
         if (line) {
+          const isCW = !!(line.isCatchWeightCategory || scanItem.catchWeight);
+          const unitIsLbs = scanItem.unit === "lbs" || scanItem.unit === "lb";
+          // A catch-weight row is unreliable when the returned unit is NOT lbs,
+          // or when qty looks like a whole-number package count (≤20) and unit is absent.
+          const catchWeightUnreadable =
+            isCW && !unitIsLbs && (scanItem.unit != null || Math.floor(scanItem.qty) === scanItem.qty && scanItem.qty <= 20);
           pending.push({
             lineId: line.id,
             name: line.name,
             scanQty: scanItem.qty,
             currentCount: line.currentCount,
-            isCatchWeightCategory: line.isCatchWeightCategory,
+            isCatchWeightCategory: isCW,
+            unit: scanItem.unit,
+            catchWeightUnreadable,
           });
         } else {
           unmatched.push(scanItem.name);
         }
       }
+      setSkippedUnreliableIds(new Set());
       setSegmentPending(pending);
       setSegmentUnmatched(unmatched);
     } catch {
@@ -377,11 +394,12 @@ export default function ResultsScreen() {
   const doSegmentConfirm = useCallback(async () => {
     if (!segmentPending || !selectedSessionId) return;
     setSegmentApplying(true);
+    const saveable = segmentPending.filter((m) => !m.catchWeightUnreadable);
     const result: SegmentApplyResult = { applied: [], unmatched: [...segmentUnmatched], error: null };
     try {
       const token = await getToken();
       const body = {
-        lines: segmentPending.map((match) => ({
+        lines: saveable.map((match) => ({
           lineId: match.lineId,
           qty: match.scanQty,
         })),
@@ -404,7 +422,7 @@ export default function ResultsScreen() {
           lines: Array<{ lineId: string; newQty: number }>;
         };
         const updatedIds = new Set(applyData.lines.map((l) => l.lineId));
-        for (const match of segmentPending) {
+        for (const match of saveable) {
           if (updatedIds.has(match.lineId)) {
             const newQty = applyData.lines.find((l) => l.lineId === match.lineId)?.newQty ?? match.scanQty;
             result.applied.push({ name: match.name, qty: newQty });
@@ -424,7 +442,7 @@ export default function ResultsScreen() {
         } else {
           result.error = `Failed to apply counts. (${status})`;
         }
-        result.unmatched = segmentPending.map((m) => m.name);
+        result.unmatched = saveable.map((m) => m.name);
       }
     } catch {
       result.error = "Network error while applying counts.";
@@ -729,9 +747,53 @@ export default function ResultsScreen() {
                 <Text style={styles.reviewHeaderCell}>Final</Text>
               </View>
               {segmentPending.map((match, i) => {
+                if (skippedUnreliableIds.has(match.lineId)) return null;
+                const isUnreliable = !!match.catchWeightUnreadable;
                 const finalQty = segmentMode === "add"
                   ? match.currentCount + match.scanQty
                   : match.scanQty;
+                const scanLabel = match.isCatchWeightCategory && match.unit
+                  ? `+${match.scanQty} ${match.unit}`
+                  : `+${match.scanQty}`;
+                const finalLabel = match.isCatchWeightCategory && match.unit
+                  ? `${finalQty} ${match.unit}`
+                  : String(finalQty);
+
+                if (isUnreliable) {
+                  return (
+                    <View
+                      key={match.lineId}
+                      style={[
+                        styles.reviewRow,
+                        { flexDirection: "column", gap: 6, backgroundColor: "#FEF2F2" },
+                        i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FECACA" },
+                      ]}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <Text style={[styles.reviewCatchWeightBadge, { color: "#DC2626" }]}>⚖</Text>
+                        <Text
+                          style={[styles.reviewCell, { textAlign: "left", flex: 1, color: "#DC2626", fontFamily: "Inter_600SemiBold", fontWeight: "600" }]}
+                          numberOfLines={1}
+                        >
+                          {match.name}
+                        </Text>
+                      </View>
+                      <View style={styles.reviewUnreliableRow}>
+                        <Text style={styles.reviewUnreliableText} numberOfLines={2}>
+                          Weight unreadable — use catch-weight scan
+                        </Text>
+                        <Pressable
+                          onPress={() => setSkippedUnreliableIds((prev) => new Set([...prev, match.lineId]))}
+                          hitSlop={8}
+                          style={styles.reviewSkipBtn}
+                        >
+                          <Text style={styles.reviewSkipBtnText}>Skip</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  );
+                }
+
                 return (
                   <View
                     key={match.lineId}
@@ -748,8 +810,8 @@ export default function ResultsScreen() {
                       <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>
                     </View>
                     <Text style={styles.reviewCell}>{match.currentCount}</Text>
-                    <Text style={styles.reviewCell}>+{match.scanQty}</Text>
-                    <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalQty}</Text>
+                    <Text style={styles.reviewCell}>{scanLabel}</Text>
+                    <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalLabel}</Text>
                   </View>
                 );
               })}
@@ -766,16 +828,24 @@ export default function ResultsScreen() {
               </View>
             )}
 
-            <Pressable
-              style={({ pressed }) => [styles.applyBtn, { opacity: pressed ? 0.75 : 1 }]}
-              onPress={doSegmentConfirm}
-              testID="segment-confirm-btn"
-            >
-              <Feather name="check" size={18} color="#fff" />
-              <Text style={styles.applyBtnText}>
-                Confirm & Save {segmentPending.length} {segmentPending.length === 1 ? "Count" : "Counts"}
-              </Text>
-            </Pressable>
+            {(() => {
+              const saveCount = segmentPending.filter(
+                (m) => !m.catchWeightUnreadable && !skippedUnreliableIds.has(m.lineId)
+              ).length;
+              return (
+                <Pressable
+                  style={({ pressed }) => [styles.applyBtn, { opacity: pressed ? 0.75 : 1 }]}
+                  onPress={doSegmentConfirm}
+                  testID="segment-confirm-btn"
+                  disabled={saveCount === 0}
+                >
+                  <Feather name="check" size={18} color="#fff" />
+                  <Text style={styles.applyBtnText}>
+                    Confirm & Save {saveCount} {saveCount === 1 ? "Count" : "Counts"}
+                  </Text>
+                </Pressable>
+              );
+            })()}
           </View>
         )}
 
@@ -1419,6 +1489,32 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontWeight: "700",
     color: "#059669",
+  },
+  reviewUnreliableRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  reviewUnreliableText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#991B1B",
+    lineHeight: 16,
+  },
+  reviewSkipBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEE2E2",
+  },
+  reviewSkipBtnText: {
+    fontSize: 12,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    color: "#DC2626",
   },
   applyInputRow: {
     flexDirection: "row",

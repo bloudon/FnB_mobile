@@ -537,17 +537,31 @@ Identify every distinct product visible. For each product, estimate the total qu
 Respond ONLY with valid JSON in this exact shape — no markdown, no explanation:
 {
   "items": [
-    { "name": "<product name>", "qty": <number>, "unit": "<cases|bottles|bags|cans|lbs|each|etc>", "confidence": "<high|medium|low>" }
+    { "name": "<product name>", "qty": <number>, "unit": "<cases|bottles|bags|cans|lbs|each|etc>", "confidence": "<high|medium|low>", "catchWeight": <true|false> }
   ],
   "frameCount": <number of images analysed>,
   "notes": ["<any important observation>"]
 }
-Rules:
+
+CRITICAL RULE — CATCH-WEIGHT PROTEINS (read this before anything else):
+Sealed protein packages (raw meat, poultry, seafood) carry a NET WT / NET WEIGHT / NW printed on a retail or butcher/thermal weight label. These are catch-weight items — each package has a unique weight.
+For catch-weight items you MUST:
+1. READ the NET WT value printed on every visible package label.
+2. SUM those net weights across ALL visible packages of the same product. Do NOT count the number of packages.
+3. Set unit to "lbs" and catchWeight to true.
+4. If you can read some but not all labels, sum only the ones you can read and set confidence to "medium".
+5. If you cannot read any NET WT label for a product, set qty to null, unit to "lbs", catchWeight to true, and confidence to "low".
+
+Example: two packages of Boneless Skinless Chicken Breast are visible — one label reads "NET WT 5.43 LB" and the other "NET WT 5.11 LB".
+Correct output: { "name": "Boneless Skinless Chicken Breast", "qty": 10.54, "unit": "lbs", "confidence": "high", "catchWeight": true }
+WRONG output:  { "name": "Boneless Skinless Chicken Breast", "qty": 2, "unit": "packs", "confidence": "high", "catchWeight": false }
+
+Additional rules:
 - Merge the same product across multiple frames; do not double-count.
 - Use the most specific product name visible on the label (e.g. "Sysco Canola Oil 1gal" not just "Oil").
 - For confidence: high = label clearly visible, medium = partially obscured, low = estimated from shape/colour.
-- If a product appears in multiple frames at different levels, average or sum as appropriate.
-- For sealed protein packages (meat, poultry, seafood) that show a NET WT, NET WEIGHT, or NW field on a retail or butcher/thermal weight label, use the printed net weight as qty and set unit to "lbs". Do NOT count package units (e.g. do not return qty 1 unit "pack"). Example: a label showing "NET WT 2.68 LB" should produce qty 2.68 unit "lbs".
+- If a non-protein product appears in multiple frames at different levels, average or sum as appropriate.
+- Non-protein dry/canned goods use unit "cases", "bottles", "cans", "bags", "each", etc. and catchWeight false.
 - Respond only with the JSON object — no markdown fences.`;
 
 const CATCH_WEIGHT_SYSTEM_PROMPT = `You are a precision label-reading assistant for a restaurant inventory system.
