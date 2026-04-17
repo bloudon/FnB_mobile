@@ -316,6 +316,8 @@ export default function ResultsScreen() {
   const [segmentApplying, setSegmentApplying] = useState(false);
   const [segmentResult, setSegmentResult] = useState<SegmentApplyResult | null>(null);
   const [skippedUnreliableIds, setSkippedUnreliableIds] = useState<Set<string>>(new Set());
+  const [catchWeightOverrides, setCatchWeightOverrides] = useState<Map<string, string>>(new Map());
+  const [catchWeightInputs, setCatchWeightInputs] = useState<Map<string, string>>(new Map());
   const segmentFetchAttempted = useRef(false);
 
   useEffect(() => {
@@ -382,6 +384,8 @@ export default function ResultsScreen() {
         }
       }
       setSkippedUnreliableIds(new Set());
+      setCatchWeightOverrides(new Map());
+      setCatchWeightInputs(new Map());
       setSegmentPending(pending);
       setSegmentUnmatched(unmatched);
     } catch {
@@ -394,15 +398,18 @@ export default function ResultsScreen() {
   const doSegmentConfirm = useCallback(async () => {
     if (!segmentPending || !selectedSessionId) return;
     setSegmentApplying(true);
-    const saveable = segmentPending.filter((m) => !m.catchWeightUnreadable);
+    const saveable = segmentPending.filter(
+      (m) => !m.catchWeightUnreadable || catchWeightOverrides.has(m.lineId)
+    );
     const result: SegmentApplyResult = { applied: [], unmatched: [...segmentUnmatched], error: null };
     try {
       const token = await getToken();
       const body = {
-        lines: saveable.map((match) => ({
-          lineId: match.lineId,
-          qty: match.scanQty,
-        })),
+        lines: saveable.map((match) => {
+          const overrideStr = catchWeightOverrides.get(match.lineId);
+          const qty = overrideStr !== undefined ? parseFloat(overrideStr) : match.scanQty;
+          return { lineId: match.lineId, qty };
+        }),
         mode: segmentMode === "add" ? "add" : "set",
       };
       const applyRes = await fetch(
@@ -456,7 +463,7 @@ export default function ResultsScreen() {
         setTimeout(() => router.back(), 320);
       }, delay);
     }
-  }, [backendUrl, getToken, selectedSessionId, segmentPending, segmentUnmatched, segmentMode]);
+  }, [backendUrl, getToken, selectedSessionId, segmentPending, segmentUnmatched, segmentMode, catchWeightOverrides]);
 
   useEffect(() => {
     if (
@@ -759,7 +766,10 @@ export default function ResultsScreen() {
                   ? `${finalQty} ${match.unit}`
                   : String(finalQty);
 
-                if (isUnreliable) {
+                const isOverridden = catchWeightOverrides.has(match.lineId);
+                if (isUnreliable && !isOverridden) {
+                  const inputVal = catchWeightInputs.get(match.lineId) ?? "";
+                  const inputValid = /^\d+(\.\d*)?$/.test(inputVal.trim()) && parseFloat(inputVal) > 0;
                   return (
                     <View
                       key={match.lineId}
@@ -780,8 +790,43 @@ export default function ResultsScreen() {
                       </View>
                       <View style={styles.reviewUnreliableRow}>
                         <Text style={styles.reviewUnreliableText} numberOfLines={2}>
-                          Weight unreadable — use catch-weight scan
+                          Weight unreadable — enter total:
                         </Text>
+                        <TextInput
+                          style={styles.catchWeightInput}
+                          value={inputVal}
+                          onChangeText={(text) => {
+                            setCatchWeightInputs((prev) => {
+                              const next = new Map(prev);
+                              next.set(match.lineId, text);
+                              return next;
+                            });
+                          }}
+                          keyboardType="decimal-pad"
+                          placeholder="lbs"
+                          placeholderTextColor="#FCA5A5"
+                          returnKeyType="done"
+                          testID={`catch-weight-input-${match.lineId}`}
+                        />
+                        <Pressable
+                          onPress={() => {
+                            if (!inputValid) return;
+                            setCatchWeightOverrides((prev) => {
+                              const next = new Map(prev);
+                              next.set(match.lineId, inputVal);
+                              return next;
+                            });
+                          }}
+                          hitSlop={8}
+                          disabled={!inputValid}
+                          style={[
+                            styles.reviewSkipBtn,
+                            { borderColor: inputValid ? "#86EFAC" : "#FECACA", backgroundColor: inputValid ? "#DCFCE7" : "#FEE2E2" },
+                          ]}
+                          testID={`catch-weight-apply-${match.lineId}`}
+                        >
+                          <Text style={[styles.reviewSkipBtnText, { color: inputValid ? "#15803D" : "#DC2626" }]}>Apply</Text>
+                        </Pressable>
                         <Pressable
                           onPress={() => setSkippedUnreliableIds((prev) => new Set([...prev, match.lineId]))}
                           hitSlop={8}
@@ -790,6 +835,32 @@ export default function ResultsScreen() {
                           <Text style={styles.reviewSkipBtnText}>Skip</Text>
                         </Pressable>
                       </View>
+                    </View>
+                  );
+                }
+
+                if (isUnreliable && isOverridden) {
+                  const overrideVal = catchWeightOverrides.get(match.lineId)!;
+                  const overrideQty = parseFloat(overrideVal);
+                  const finalQtyOverride = segmentMode === "add"
+                    ? match.currentCount + overrideQty
+                    : overrideQty;
+                  return (
+                    <View
+                      key={match.lineId}
+                      style={[
+                        styles.reviewRow,
+                        i < segmentPending.length - 1 && { borderBottomWidth: 1, borderBottomColor: "#FDE68A" },
+                        { backgroundColor: "#FFFBEB" },
+                      ]}
+                    >
+                      <View style={[{ flex: 2 }, styles.reviewNameCell]}>
+                        <Text style={styles.reviewCatchWeightBadge}>⚖</Text>
+                        <Text style={styles.reviewCell} numberOfLines={1}>{match.name}</Text>
+                      </View>
+                      <Text style={styles.reviewCell}>{match.currentCount}</Text>
+                      <Text style={styles.reviewCell}>+{overrideVal} lbs</Text>
+                      <Text style={[styles.reviewCell, styles.reviewFinalCell]}>{finalQtyOverride} lbs</Text>
                     </View>
                   );
                 }
@@ -830,7 +901,7 @@ export default function ResultsScreen() {
 
             {(() => {
               const saveCount = segmentPending.filter(
-                (m) => !m.catchWeightUnreadable && !skippedUnreliableIds.has(m.lineId)
+                (m) => (!m.catchWeightUnreadable || catchWeightOverrides.has(m.lineId)) && !skippedUnreliableIds.has(m.lineId)
               ).length;
               return (
                 <Pressable
@@ -1515,6 +1586,19 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
     color: "#DC2626",
+  },
+  catchWeightInput: {
+    width: 72,
+    height: 30,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 6,
+    backgroundColor: "#fff",
+    paddingHorizontal: 8,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#111827",
+    textAlign: "center",
   },
   applyInputRow: {
     flexDirection: "row",
