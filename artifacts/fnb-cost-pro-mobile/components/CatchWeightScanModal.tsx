@@ -114,6 +114,8 @@ export default function CatchWeightScanModal({
   // Auto-capture countdown (null = not running, 0 = fire now, 1-2 = display)
   const [countdown, setCountdown] = useState<number | null>(null);
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Prevents countdown from re-arming while a capture/upload is already in flight
+  const isCapturingRef = useRef(false);
   // Ref always pointing to latest handleCapture to avoid stale closure in countdown fire
   const handleCaptureRef = useRef<() => void>(() => {});
 
@@ -124,6 +126,7 @@ export default function CatchWeightScanModal({
       setPhotoUri(null);
       setEditedWeight(null);
       setCountdown(null);
+      isCapturingRef.current = false;
       if (countdownIntervalRef.current) {
         clearInterval(countdownIntervalRef.current);
         countdownIntervalRef.current = null;
@@ -141,6 +144,7 @@ export default function CatchWeightScanModal({
     if (!visible || !autoCapture || !permission?.granted || Platform.OS === "web") return;
     if (scanState.phase !== "camera") return;
     if (countdownIntervalRef.current !== null) return; // already running
+    if (isCapturingRef.current) return; // capture already in flight, don't re-arm
 
     setCountdown(2);
     let intervalId: ReturnType<typeof setInterval>;
@@ -243,51 +247,57 @@ export default function CatchWeightScanModal({
 
   const handleCapture = useCallback(async () => {
     if (!cameraRef.current || scanState.phase !== "camera") return;
+    if (isCapturingRef.current) return; // prevent double-fire from race
+    isCapturingRef.current = true;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const photo = await cameraRef.current.takePictureAsync({
-      quality: 0.8,
-      skipProcessing: false,
-    });
-    if (!photo) return;
-
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setScanState({ phase: "uploading" });
-    setPhotoUri(photo.uri);
-    setEditedWeight(null);
-
     try {
-      const { status, data } = await sendCatchWeightRequest(photo.uri);
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.8,
+        skipProcessing: false,
+      });
+      if (!photo) return;
 
-      if (status >= 200 && status < 300) {
-        const weight = parseCatchWeight(data);
-        if (weight !== null) {
-          const confidence = parseCatchWeightConfidence(data);
-          const unit = parseCatchWeightUnit(data);
-          // High-confidence auto-apply in sweep-review (onWeightRead) mode — no sheet needed
-          if (onWeightRead && confidence === "high") {
-            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            onWeightRead(weight);
-            return;
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setScanState({ phase: "uploading" });
+      setPhotoUri(photo.uri);
+      setEditedWeight(null);
+
+      try {
+        const { status, data } = await sendCatchWeightRequest(photo.uri);
+
+        if (status >= 200 && status < 300) {
+          const weight = parseCatchWeight(data);
+          if (weight !== null) {
+            const confidence = parseCatchWeightConfidence(data);
+            const unit = parseCatchWeightUnit(data);
+            // High-confidence auto-apply in sweep-review (onWeightRead) mode — no sheet needed
+            if (onWeightRead && confidence === "high") {
+              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              onWeightRead(weight);
+              return;
+            }
+            setScanState({ phase: "result", weight, unit, confidence });
+            showSheet();
+          } else {
+            setScanState({ phase: "error", message: "Could not read weight from label. Try again." });
+            showSheet();
           }
-          setScanState({ phase: "result", weight, unit, confidence });
-          showSheet();
-        } else {
-          setScanState({ phase: "error", message: "Could not read weight from label. Try again." });
+        } else if (status !== 401) {
+          setScanState({
+            phase: "error",
+            message: `Server returned an error (${status}). Try again.`,
+          });
           showSheet();
         }
-      } else if (status !== 401) {
+      } catch (err) {
         setScanState({
           phase: "error",
-          message: `Server returned an error (${status}). Try again.`,
+          message: err instanceof Error ? err.message : "Upload failed. Check your connection.",
         });
         showSheet();
       }
-    } catch (err) {
-      setScanState({
-        phase: "error",
-        message: err instanceof Error ? err.message : "Upload failed. Check your connection.",
-      });
-      showSheet();
+    } finally {
+      isCapturingRef.current = false;
     }
   }, [scanState, sendCatchWeightRequest, showSheet, onWeightRead]);
 
