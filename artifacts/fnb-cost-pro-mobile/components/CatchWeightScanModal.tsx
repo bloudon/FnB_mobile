@@ -84,6 +84,7 @@ interface CatchWeightScanModalProps {
   onClose: () => void;
   onWeightApplied: (lineId: string, newCount: number) => void;
   onWeightRead?: (netWeight: number) => void;
+  autoCapture?: boolean;
 }
 
 export default function CatchWeightScanModal({
@@ -96,6 +97,7 @@ export default function CatchWeightScanModal({
   onClose,
   onWeightApplied,
   onWeightRead,
+  autoCapture = false,
 }: CatchWeightScanModalProps) {
   const insets = useSafeAreaInsets();
   const { backendUrl } = useScan();
@@ -109,6 +111,11 @@ export default function CatchWeightScanModal({
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   // Tracks user-edited weight for medium/low confidence flows (null = use extracted value)
   const [editedWeight, setEditedWeight] = useState<string | null>(null);
+  // Auto-capture countdown (null = not running, 0 = fire now, 1-2 = display)
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Ref always pointing to latest handleCapture to avoid stale closure in countdown fire
+  const handleCaptureRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!visible) {
@@ -116,8 +123,51 @@ export default function CatchWeightScanModal({
       sheetAnim.setValue(0);
       setPhotoUri(null);
       setEditedWeight(null);
+      setCountdown(null);
+      if (countdownIntervalRef.current) {
+        clearInterval(countdownIntervalRef.current);
+        countdownIntervalRef.current = null;
+      }
     }
   }, [visible, sheetAnim]);
+
+  // Keep handleCaptureRef in sync so the countdown fire effect always calls the latest version
+  useEffect(() => {
+    handleCaptureRef.current = handleCapture;
+  });
+
+  // Start auto-capture countdown when modal opens in sweep-review mode
+  useEffect(() => {
+    if (!visible || !autoCapture || !permission?.granted || Platform.OS === "web") return;
+    if (scanState.phase !== "camera") return;
+    if (countdownIntervalRef.current !== null) return; // already running
+
+    setCountdown(2);
+    let intervalId: ReturnType<typeof setInterval>;
+    intervalId = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev === null || prev <= 1) {
+          clearInterval(intervalId);
+          countdownIntervalRef.current = null;
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    countdownIntervalRef.current = intervalId;
+
+    return () => {
+      clearInterval(intervalId);
+      countdownIntervalRef.current = null;
+    };
+  }, [visible, autoCapture, permission?.granted, scanState.phase]);
+
+  // Fire capture when countdown reaches 0
+  useEffect(() => {
+    if (countdown !== 0) return;
+    setCountdown(null);
+    handleCaptureRef.current();
+  }, [countdown]);
 
   const showSheet = useCallback(() => {
     Animated.spring(sheetAnim, {
@@ -213,6 +263,12 @@ export default function CatchWeightScanModal({
         if (weight !== null) {
           const confidence = parseCatchWeightConfidence(data);
           const unit = parseCatchWeightUnit(data);
+          // High-confidence auto-apply in sweep-review (onWeightRead) mode — no sheet needed
+          if (onWeightRead && confidence === "high") {
+            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            onWeightRead(weight);
+            return;
+          }
           setScanState({ phase: "result", weight, unit, confidence });
           showSheet();
         } else {
@@ -233,7 +289,7 @@ export default function CatchWeightScanModal({
       });
       showSheet();
     }
-  }, [scanState, sendCatchWeightRequest, showSheet]);
+  }, [scanState, sendCatchWeightRequest, showSheet, onWeightRead]);
 
   const handleConfirm = useCallback(async () => {
     if (scanState.phase !== "result") return;
@@ -397,7 +453,9 @@ export default function CatchWeightScanModal({
               <View style={[styles.cwCorner, styles.cwBottomLeft]} />
               <View style={[styles.cwCorner, styles.cwBottomRight]} />
             </View>
-            <Text style={styles.cwHint}>Align thermal label within the guide</Text>
+            <Text style={styles.cwHint}>
+              {autoCapture ? "Hold steady — scanning automatically" : "Align thermal label within the guide"}
+            </Text>
           </View>
         </View>
 
@@ -417,13 +475,36 @@ export default function CatchWeightScanModal({
 
         {scanState.phase === "camera" && (
           <View style={[styles.controls, { paddingBottom: insets.bottom + 24 }]}>
-            <Pressable
-              style={styles.captureBtn}
-              onPress={handleCapture}
-              testID="cw-modal-capture-btn"
-            >
-              <View style={[styles.captureBtnInner, { backgroundColor: "#FCD34D" }]} />
-            </Pressable>
+            {autoCapture && countdown !== null ? (
+              <>
+                <View style={styles.countdownCircle}>
+                  <Text style={styles.countdownNum}>{countdown}</Text>
+                </View>
+                <Pressable
+                  onPress={() => {
+                    if (countdownIntervalRef.current) {
+                      clearInterval(countdownIntervalRef.current);
+                      countdownIntervalRef.current = null;
+                    }
+                    setCountdown(null);
+                    handleCapture();
+                  }}
+                  style={styles.scanNowBtn}
+                  testID="cw-scan-now-btn"
+                >
+                  <Feather name="zap" size={14} color="#000" />
+                  <Text style={styles.scanNowText}>Scan now</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                style={styles.captureBtn}
+                onPress={handleCapture}
+                testID="cw-modal-capture-btn"
+              >
+                <View style={[styles.captureBtnInner, { backgroundColor: "#FCD34D" }]} />
+              </Pressable>
+            )}
           </View>
         )}
       </CameraView>
@@ -801,6 +882,39 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
+  },
+  countdownCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 3,
+    borderColor: "#FCD34D",
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countdownNum: {
+    fontSize: 38,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#FCD34D",
+    lineHeight: 44,
+  },
+  scanNowBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 24,
+    backgroundColor: "#FCD34D",
+  },
+  scanNowText: {
+    fontSize: 14,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    color: "#0A0A0A",
   },
 
   bottomSheet: {

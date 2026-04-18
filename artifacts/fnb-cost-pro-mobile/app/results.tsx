@@ -1448,6 +1448,7 @@ export default function ResultsScreen() {
         itemName={cwScanTarget?.name ?? ""}
         sessionId={selectedSessionId ?? ""}
         currentCount={0}
+        autoCapture
         onClose={() => setCwScanTarget(null)}
         onWeightApplied={() => {}}
         onWeightRead={(weight) => {
