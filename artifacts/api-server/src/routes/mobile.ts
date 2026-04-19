@@ -145,8 +145,10 @@ router.get("/sessions/active", requireAuth, async (req, res) => {
       name: sessions.name,
       startedAt: sessions.startedAt,
       locationId: sessions.locationId,
+      locationName: locations.name,
     })
     .from(sessions)
+    .leftJoin(locations, eq(sessions.locationId, locations.id))
     .where(whereClause)
     .orderBy(desc(sessions.startedAt));
 
@@ -156,6 +158,7 @@ router.get("/sessions/active", requireAuth, async (req, res) => {
       name: s.name,
       startedAt: s.startedAt.toISOString(),
       locationId: s.locationId ?? null,
+      locationName: s.locationName ?? null,
       scanCount: 0,
     }))
   );

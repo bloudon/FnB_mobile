@@ -624,12 +624,23 @@ components:
         startedAt:
           type: string
           format: date-time
+        locationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID of the location (store/area) this session belongs to, or null if not set.
+        locationName:
+          type: string
+          nullable: true
+          description: Human-readable name of the location, resolved from the sessions table JOIN. Null if no location is assigned.
         scanCount:
           type: integer
       required:
         - id
         - name
         - startedAt
+        - locationId
+        - locationName
         - scanCount
 
     SessionDetailResponse:
