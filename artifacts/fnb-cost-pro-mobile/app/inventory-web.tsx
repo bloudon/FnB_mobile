@@ -61,16 +61,6 @@ const INJECTED_SCRIPT = `(function(){
     });
   }
 
-  // Listen for the native result and forward as a DOM event so web app can handle it
-  window.addEventListener('message',function(e){
-    try{
-      var d=typeof e.data==='string'?JSON.parse(e.data):e.data;
-      if(d&&d.type==='NATIVE_CATCH_WEIGHT_RESULT'){
-        window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{detail:d}));
-      }
-    }catch(_){}
-  });
-
   var obs=new MutationObserver(guardCwPlusButtons);
   document.addEventListener('DOMContentLoaded',function(){
     obs.observe(document.body,{childList:true,subtree:true});
@@ -117,6 +107,10 @@ export default function InventoryWebScreen() {
 
   // Catch-weight scan bridge state (Bug B / C)
   const [cwBridgeTarget, setCwBridgeTarget] = useState<CwBridgeTarget | null>(null);
+  // Tracks whether onWeightApplied fired for the current bridge target.
+  // Prevents onClose (which CatchWeightScanModal calls 900ms after success) from
+  // emitting a false cancel event that would undo the just-confirmed weight.
+  const cwDidApplyRef = useRef(false);
 
   const loadToken = useCallback(async () => {
     setTokenLoading(true);
@@ -265,6 +259,7 @@ export default function InventoryWebScreen() {
 
     const resolvedId = msgSessionId ?? selectedSessionId;
     if (resolvedId) {
+      cwDidApplyRef.current = false;
       setCwBridgeTarget({ lineId, itemId, sessionId: resolvedId, itemName });
       return;
     }
@@ -282,6 +277,7 @@ export default function InventoryWebScreen() {
       const id = Array.isArray(data) ? data[0]?.id : data?.id;
       if (id) {
         setSelectedSessionId(id);
+        cwDidApplyRef.current = false;
         setCwBridgeTarget({ lineId, itemId, sessionId: id, itemName });
       } else {
         // Could not resolve a session — post a cancel so the web app does not get stuck
@@ -420,12 +416,21 @@ export default function InventoryWebScreen() {
           itemName={cwBridgeTarget.itemName}
           sessionId={bridgeSessionId}
           currentCount={0}
-          onClose={() => {
-            postCancelResult(cwBridgeTarget.lineId);
+          onWeightApplied={(lineId, newCount) => {
+            // Mark as applied FIRST so the trailing onClose (called ~900ms later
+            // by the modal's animation) does not emit a false cancel event.
+            cwDidApplyRef.current = true;
+            postWeightResult(lineId, newCount);
             setCwBridgeTarget(null);
           }}
-          onWeightApplied={(lineId, newCount) => {
-            postWeightResult(lineId, newCount);
+          onClose={() => {
+            // Only post cancel if the weight was NOT already applied.
+            // CatchWeightScanModal calls onClose ~900ms after a successful apply,
+            // which would race with the success event if we always posted cancel here.
+            if (!cwDidApplyRef.current) {
+              postCancelResult(cwBridgeTarget.lineId);
+            }
+            cwDidApplyRef.current = false;
             setCwBridgeTarget(null);
           }}
         />
