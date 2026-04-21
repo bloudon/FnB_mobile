@@ -596,7 +596,7 @@ router.post(
       type: "image_url" as const,
       image_url: {
         url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
-        detail: "high" as const,
+        detail: "auto" as const,
       },
     }));
 
@@ -707,7 +707,7 @@ router.post(
       type: "image_url" as const,
       image_url: {
         url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
-        detail: "high" as const,
+        detail: "auto" as const,
       },
     }));
 

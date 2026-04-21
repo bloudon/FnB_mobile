@@ -252,8 +252,8 @@ export default function CatchWeightScanModal({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
-        skipProcessing: false,
+        quality: 0.65,
+        skipProcessing: true,
       });
       if (!photo) return;
 
@@ -323,30 +323,11 @@ export default function CatchWeightScanModal({
     }
 
     try {
-      // Happy path: weight not manually edited — re-send image with applyToLine=true.
-      // The server atomically accumulates the weight and returns lineUpdated + newQty.
-      if (editedWeight === null && photoUri) {
-        const { status, data } = await sendCatchWeightRequest(photoUri, { applyToLine: true });
-        if (status === 401) return;
-        if (status >= 200 && status < 300) {
-          const obj = data as Record<string, unknown> | null;
-          const newQty =
-            typeof obj?.["newQty"] === "number"
-              ? obj["newQty"]
-              : Math.round((currentCount + extractedWeight) * 100) / 100;
-          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          setScanState({ phase: "saved", newCount: newQty, unit: scanUnit });
-          onWeightApplied(lineId, newQty);
-          setTimeout(() => hideSheet(() => onClose()), 900);
-          return;
-        }
-        setScanState({ phase: "error", message: `Failed to apply weight (${status}).` });
-        return;
-      }
-
-      // Fallback path: user edited the weight — PATCH the count line directly.
-      // PATCH /api/mobile/sessions/:id/lines/:lineId is the production endpoint.
-      // { addQty } → server adds atomically + writes audit entry.
+      // Always PATCH directly — the weight was already read and verified by the first
+      // GPT-4o call (shown to the user on screen).  Re-uploading the image for a
+      // second GPT-4o round-trip is redundant and adds ~2–4 s per scan.
+      // PATCH /api/mobile/sessions/:id/lines/:lineId accumulates atomically and writes
+      // an audit entry, so this is exactly equivalent to the previous "apply" path.
       const token = await getToken();
       const res = await fetch(
         `${backendUrl}/api/mobile/sessions/${sessionId}/lines/${lineId}`,
@@ -380,7 +361,7 @@ export default function CatchWeightScanModal({
     } catch {
       setScanState({ phase: "error", message: "Network error. Could not save weight." });
     }
-  }, [scanState, editedWeight, photoUri, currentCount, backendUrl, getToken, logout, sessionId, lineId, sendCatchWeightRequest, onWeightApplied, onClose, hideSheet, onWeightRead]);
+  }, [scanState, editedWeight, currentCount, backendUrl, getToken, logout, sessionId, lineId, onWeightApplied, onClose, hideSheet, onWeightRead]);
 
   const handleDiscard = useCallback(() => {
     hideSheet(() => {
