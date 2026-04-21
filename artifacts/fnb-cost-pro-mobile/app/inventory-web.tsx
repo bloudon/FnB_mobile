@@ -12,22 +12,83 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import WebView, { WebViewNavigation } from "react-native-webview";
+import WebView, { WebViewMessageEvent, WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
+import CatchWeightScanModal from "@/components/CatchWeightScanModal";
 
 const INVENTORY_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
 
+// Auth token injection — patches fetch + XHR to carry Bearer token from URL param.
+// Also:
+//   • Guards the catch-weight "+" button against zero/empty weight input (Bug A).
+//   • Forwards SCAN_CATCH_WEIGHT messages from web-app buttons to the native bridge
+//     via window.ReactNativeWebView.postMessage (Bug B / C).
 const INJECTED_SCRIPT = `(function(){
   var tok=new URLSearchParams(window.location.search).get('mobileToken');
-  if(!tok)return;
-  var oF=window.fetch;
-  window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
-  var oO=XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open=function(){this._mt=tok;return oO.apply(this,arguments);};
-  var oS=XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
+  if(tok){
+    var oF=window.fetch;
+    window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
+    var oO=XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open=function(){this._mt=tok;return oO.apply(this,arguments);};
+    var oS=XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
+  }
+
+  // Bug A: guard catch-weight "+" buttons against zero / empty input.
+  // Uses a MutationObserver so dynamically-rendered buttons are also covered.
+  function guardCwPlusButtons(){
+    document.querySelectorAll('button,[role="button"]').forEach(function(btn){
+      if(btn.__cwGuarded) return;
+      var txt=(btn.textContent||'').trim();
+      if(txt!=='+') return;
+      btn.__cwGuarded=true;
+      btn.addEventListener('click',function(e){
+        // Walk up from the button looking for a sibling/cousin numeric input
+        var parent=btn.parentElement;
+        for(var i=0;i<4&&parent;i++,parent=parent.parentElement){
+          var inp=parent.querySelector('input[type="number"],input[inputmode="decimal"],input[inputmode="numeric"]');
+          if(inp){
+            var v=parseFloat(inp.value);
+            if(!inp.value||isNaN(v)||v<=0){
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+            return;
+          }
+        }
+      },true);
+    });
+  }
+
+  // Listen for the native result and forward as a DOM event so web app can handle it
+  window.addEventListener('message',function(e){
+    try{
+      var d=typeof e.data==='string'?JSON.parse(e.data):e.data;
+      if(d&&d.type==='NATIVE_CATCH_WEIGHT_RESULT'){
+        window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{detail:d}));
+      }
+    }catch(_){}
+  });
+
+  var obs=new MutationObserver(guardCwPlusButtons);
+  document.addEventListener('DOMContentLoaded',function(){
+    obs.observe(document.body,{childList:true,subtree:true});
+    guardCwPlusButtons();
+  });
+  // Fallback for already-loaded page
+  if(document.readyState!=='loading'){
+    obs.observe(document.body,{childList:true,subtree:true});
+    guardCwPlusButtons();
+  }
 })();true;`;
+
+interface CwBridgeTarget {
+  lineId: string;
+  itemId: string;
+  itemName: string;
+  sessionId: string | null;
+}
 
 export default function InventoryWebScreen() {
   const insets = useSafeAreaInsets();
@@ -53,6 +114,9 @@ export default function InventoryWebScreen() {
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState(false);
   const initialLoadDone = useRef(false);
+
+  // Catch-weight scan bridge state (Bug B / C)
+  const [cwBridgeTarget, setCwBridgeTarget] = useState<CwBridgeTarget | null>(null);
 
   const loadToken = useCallback(async () => {
     setTokenLoading(true);
@@ -154,6 +218,45 @@ export default function InventoryWebScreen() {
     });
   }, [navigation]);
 
+  // Message bridge: receive SCAN_CATCH_WEIGHT from the web app (Bug B)
+  const handleWebViewMessage = useCallback((event: WebViewMessageEvent) => {
+    try {
+      const msg = JSON.parse(event.nativeEvent.data) as Record<string, unknown>;
+      if (msg.type === "SCAN_CATCH_WEIGHT") {
+        const lineId = typeof msg.lineId === "string" ? msg.lineId : "";
+        const itemId = typeof msg.itemId === "string" ? msg.itemId : lineId;
+        const itemName = typeof msg.itemName === "string" ? msg.itemName : "Item";
+        const sessionId = typeof msg.sessionId === "string" ? msg.sessionId : (selectedSessionId ?? null);
+        if (lineId) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          setCwBridgeTarget({ lineId, itemId, sessionId, itemName });
+        }
+      }
+    } catch {
+      // ignore non-JSON messages
+    }
+  }, [selectedSessionId]);
+
+  // Post weight result back into the WebView (Bug C — prevents the web app getting stuck with -1)
+  const postWeightResult = useCallback((lineId: string, weight: number) => {
+    const js = `(function(){
+      window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{
+        detail:{type:'NATIVE_CATCH_WEIGHT_RESULT',lineId:${JSON.stringify(lineId)},weight:${weight},cancelled:false}
+      }));
+    })();true;`;
+    webViewRef.current?.injectJavaScript(js);
+  }, []);
+
+  // Post cancellation signal back into the WebView so the web app can undo its optimistic update
+  const postCancelResult = useCallback((lineId: string) => {
+    const js = `(function(){
+      window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{
+        detail:{type:'NATIVE_CATCH_WEIGHT_RESULT',lineId:${JSON.stringify(lineId)},weight:null,cancelled:true}
+      }));
+    })();true;`;
+    webViewRef.current?.injectJavaScript(js);
+  }, []);
+
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   if (tokenLoading) {
@@ -194,6 +297,8 @@ export default function InventoryWebScreen() {
     ? `${baseWebUrl}&mobileToken=${encodeURIComponent(mobileToken)}`
     : null;
 
+  const bridgeSessionId = cwBridgeTarget?.sessionId ?? selectedSessionId ?? null;
+
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
       {webViewUri && (
@@ -222,6 +327,7 @@ export default function InventoryWebScreen() {
             }
           }}
           onNavigationStateChange={handleNavigationStateChange}
+          onMessage={handleWebViewMessage}
           style={styles.webview}
           javaScriptEnabled
           domStorageEnabled
@@ -269,6 +375,25 @@ export default function InventoryWebScreen() {
         >
           <Text style={styles.fabIcon}>📷</Text>
         </Pressable>
+      )}
+
+      {cwBridgeTarget && bridgeSessionId && (
+        <CatchWeightScanModal
+          visible
+          itemId={cwBridgeTarget.itemId || cwBridgeTarget.lineId}
+          lineId={cwBridgeTarget.lineId}
+          itemName={cwBridgeTarget.itemName}
+          sessionId={bridgeSessionId}
+          currentCount={0}
+          onClose={() => {
+            postCancelResult(cwBridgeTarget.lineId);
+            setCwBridgeTarget(null);
+          }}
+          onWeightApplied={(lineId, newCount) => {
+            postWeightResult(lineId, newCount);
+            setCwBridgeTarget(null);
+          }}
+        />
       )}
     </View>
   );
