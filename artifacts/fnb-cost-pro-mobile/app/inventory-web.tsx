@@ -4,6 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "exp
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   Platform,
   Pressable,
@@ -287,11 +288,21 @@ export default function InventoryWebScreen() {
         cwDidApplyRef.current = false;
         setCwBridgeTarget({ lineId, itemId, sessionId: id, itemName });
       } else {
-        // Could not resolve a session — post a cancel so the web app does not get stuck
+        // Could not resolve a session — tell the user and unblock the web app.
         postCancelResult(lineId);
+        Alert.alert(
+          "No active session",
+          "Please select an inventory session before scanning a catch-weight item.",
+          [{ text: "OK" }]
+        );
       }
     }).catch(() => {
       postCancelResult(lineId);
+      Alert.alert(
+        "Could not load session",
+        "There was a problem fetching your active session. Please check your connection and try again.",
+        [{ text: "OK" }]
+      );
     });
   }, [selectedSessionId, backendUrl, getToken, setSelectedSessionId, postCancelResult]);
 
