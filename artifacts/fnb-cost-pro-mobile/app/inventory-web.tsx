@@ -214,10 +214,17 @@ export default function InventoryWebScreen() {
 
   // Post weight result back into the WebView (Bug C — prevents the web app getting stuck with -1).
   // Declared before handleWebViewMessage so it can be referenced in that callback's dep array.
-  const postWeightResult = useCallback((lineId: string, weight: number) => {
+  //
+  // Event contract (web app side):
+  //   newCount  — new total line quantity after this scan (currentCount + scanned weight).
+  //               Since the bridge always passes currentCount=0, newCount equals the scanned
+  //               package weight for the first scan. Subsequent scans accumulate on the
+  //               API side, not here, so the web app should treat newCount as the line total.
+  //   cancelled — false for success
+  const postWeightResult = useCallback((lineId: string, newCount: number) => {
     const js = `(function(){
       window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{
-        detail:{type:'NATIVE_CATCH_WEIGHT_RESULT',lineId:${JSON.stringify(lineId)},weight:${weight},cancelled:false}
+        detail:{type:'NATIVE_CATCH_WEIGHT_RESULT',lineId:${JSON.stringify(lineId)},newCount:${newCount},cancelled:false}
       }));
     })();true;`;
     webViewRef.current?.injectJavaScript(js);
