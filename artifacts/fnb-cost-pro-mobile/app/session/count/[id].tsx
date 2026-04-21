@@ -35,20 +35,24 @@ interface ItemRowProps {
   colors: ReturnType<typeof useColors>;
 }
 
+function formatItemCount(count: number, isCatchWeight: boolean): string {
+  return isCatchWeight ? count.toFixed(2) : String(count);
+}
+
 function ItemRow({ item, count, onChangeCount, onTap, onScanCatchWeight, colors }: ItemRowProps) {
-  const [inputVal, setInputVal] = useState(String(count));
+  const [inputVal, setInputVal] = useState(formatItemCount(count, !!item.isCatchWeightCategory));
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
-    setInputVal(String(count));
-  }, [count]);
+    setInputVal(formatItemCount(count, !!item.isCatchWeightCategory));
+  }, [count, item.isCatchWeightCategory]);
 
   const handleInputBlur = () => {
     const parsed = parseFloat(inputVal);
     if (!isNaN(parsed) && parsed >= 0) {
       onChangeCount(parsed);
     } else {
-      setInputVal(String(count));
+      setInputVal(formatItemCount(count, !!item.isCatchWeightCategory));
     }
   };
 
@@ -57,7 +61,7 @@ function ItemRow({ item, count, onChangeCount, onTap, onScanCatchWeight, colors 
     if (!isNaN(parsed) && parsed >= 0) {
       onChangeCount(parsed);
     } else {
-      setInputVal(String(count));
+      setInputVal(formatItemCount(count, !!item.isCatchWeightCategory));
     }
     inputRef.current?.blur();
   };

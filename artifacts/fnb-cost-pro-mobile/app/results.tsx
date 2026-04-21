@@ -756,12 +756,17 @@ export default function ResultsScreen() {
                 const finalQty = segmentMode === "add"
                   ? match.currentCount + scanQtyNum
                   : scanQtyNum;
+                const isCW = !!match.isCatchWeightCategory;
+                const scanQtyDisplay = match.scanQty != null
+                  ? (isCW ? match.scanQty.toFixed(2) : String(match.scanQty))
+                  : "?";
+                const finalQtyDisplay = isCW ? finalQty.toFixed(2) : String(finalQty);
                 const scanLabel = match.unit
-                  ? `+${match.scanQty ?? "?"} ${match.unit}`
-                  : `+${match.scanQty ?? "?"}`;
+                  ? `+${scanQtyDisplay} ${match.unit}`
+                  : `+${scanQtyDisplay}`;
                 const finalLabel = match.unit
-                  ? `${finalQty} ${match.unit}`
-                  : String(finalQty);
+                  ? `${finalQtyDisplay} ${match.unit}`
+                  : finalQtyDisplay;
 
                 const isOverridden = catchWeightOverrides.has(match.lineId);
 
@@ -855,17 +860,17 @@ export default function ResultsScreen() {
                       <View style={styles.reviewStatRow}>
                         <View style={styles.reviewStatCell}>
                           <Text style={styles.reviewStatLabel}>Before</Text>
-                          <Text style={styles.reviewStatValue}>{match.currentCount}</Text>
+                          <Text style={styles.reviewStatValue}>{match.currentCount.toFixed(2)}</Text>
                         </View>
                         <View style={styles.reviewStatDivider} />
                         <View style={styles.reviewStatCell}>
                           <Text style={styles.reviewStatLabel}>Scan</Text>
-                          <Text style={styles.reviewStatValue}>+{overrideVal} lbs</Text>
+                          <Text style={styles.reviewStatValue}>+{parseFloat(overrideVal).toFixed(2)} lbs</Text>
                         </View>
                         <View style={styles.reviewStatDivider} />
                         <View style={styles.reviewStatCell}>
                           <Text style={styles.reviewStatLabel}>After</Text>
-                          <Text style={[styles.reviewStatValue, styles.reviewStatFinal]}>{finalQtyOverride} lbs</Text>
+                          <Text style={[styles.reviewStatValue, styles.reviewStatFinal]}>{finalQtyOverride.toFixed(2)} lbs</Text>
                         </View>
                       </View>
                     </View>
@@ -893,7 +898,7 @@ export default function ResultsScreen() {
                     <View style={styles.reviewStatRow}>
                       <View style={styles.reviewStatCell}>
                         <Text style={styles.reviewStatLabel}>Before</Text>
-                        <Text style={styles.reviewStatValue}>{match.currentCount}</Text>
+                        <Text style={styles.reviewStatValue}>{isCW ? match.currentCount.toFixed(2) : String(match.currentCount)}</Text>
                       </View>
                       <View style={styles.reviewStatDivider} />
                       <View style={styles.reviewStatCell}>
@@ -1032,7 +1037,7 @@ export default function ResultsScreen() {
                   <Text style={styles.lowConfTitle}>Low confidence read</Text>
                 </View>
                 <Text style={styles.lowConfWeight}>
-                  {lowConfidenceWeight.weight.toFixed(3)} {lowConfidenceWeight.unit ?? "lb"}
+                  {lowConfidenceWeight.weight.toFixed(2)} {lowConfidenceWeight.unit ?? "lb"}
                 </Text>
                 <Text style={styles.lowConfSub}>
                   The AI was uncertain reading this label. Verify the weight before adding.
@@ -1074,7 +1079,7 @@ export default function ResultsScreen() {
                   {catchWeightEntries.map((w, i) => (
                     <View key={i} style={styles.cwEntry}>
                       <Text style={styles.cwEntryLabel}>Case {i + 1}</Text>
-                      <Text style={styles.cwEntryWeight}>{w.toFixed(3)} lb</Text>
+                      <Text style={styles.cwEntryWeight}>{w.toFixed(2)} lb</Text>
                       <Pressable
                         style={({ pressed }) => [styles.cwRemoveBtn, { opacity: pressed ? 0.6 : 1 }]}
                         onPress={() => removeCatchWeightEntry(i)}
@@ -1088,7 +1093,7 @@ export default function ResultsScreen() {
                 </ScrollView>
                 <View style={styles.cwTotalRow}>
                   <Text style={styles.cwTotalLabel}>Total</Text>
-                  <Text style={styles.cwTotalWeight}>{catchWeightTotal.toFixed(3)} lb</Text>
+                  <Text style={styles.cwTotalWeight}>{catchWeightTotal.toFixed(2)} lb</Text>
                 </View>
               </View>
             ) : null}
@@ -1121,7 +1126,7 @@ export default function ResultsScreen() {
               >
                 <Feather name="check" size={18} color="#fff" />
                 <Text style={styles.applyBtnText}>
-                  Save Total ({catchWeightTotal.toFixed(3)} lb)
+                  Save Total ({catchWeightTotal.toFixed(2)} lb)
                 </Text>
               </Pressable>
             )}
