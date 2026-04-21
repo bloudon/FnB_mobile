@@ -34,7 +34,7 @@ function parseCatchWeight(data: unknown): number | null {
       : typeof netWeightRaw === "string"
       ? parseFloat(netWeightRaw)
       : NaN;
-  if (!isNaN(netWeightN) && netWeightN > 0) return Math.round(netWeightN * 1000) / 1000;
+  if (!isNaN(netWeightN) && netWeightN > 0) return Math.round(netWeightN * 100) / 100;
   const candidates = [obj["items"], obj["inventory"], obj["results"], obj["data"]];
   for (const candidate of candidates) {
     if (Array.isArray(candidate) && candidate.length > 0) {
@@ -43,14 +43,14 @@ function parseCatchWeight(data: unknown): number | null {
           const item = element as Record<string, unknown>;
           const raw = item["weight"] ?? item["qty"] ?? item["quantity"] ?? item["count"] ?? item["amount"];
           const n = typeof raw === "number" ? raw : typeof raw === "string" ? parseFloat(raw) : NaN;
-          if (!isNaN(n) && n > 0) return Math.round(n * 1000) / 1000;
+          if (!isNaN(n) && n > 0) return Math.round(n * 100) / 100;
         }
       }
     }
   }
   const topRaw = obj["weight"] ?? obj["qty"] ?? obj["quantity"] ?? obj["count"];
   const topN = typeof topRaw === "number" ? topRaw : typeof topRaw === "string" ? parseFloat(topRaw) : NaN;
-  if (!isNaN(topN) && topN > 0) return Math.round(topN * 1000) / 1000;
+  if (!isNaN(topN) && topN > 0) return Math.round(topN * 100) / 100;
   return null;
 }
 
@@ -308,7 +308,7 @@ export default function CatchWeightScanModal({
     const extractedWeight = scanState.weight;
     const scanUnit = scanState.unit;
     const weightToApply = editedWeight !== null
-      ? parseFloat(editedWeight)
+      ? Math.round(parseFloat(editedWeight) * 100) / 100
       : extractedWeight;
 
     if (isNaN(weightToApply) || weightToApply <= 0) {
@@ -333,7 +333,7 @@ export default function CatchWeightScanModal({
           const newQty =
             typeof obj?.["newQty"] === "number"
               ? obj["newQty"]
-              : Math.round((currentCount + extractedWeight) * 1000) / 1000;
+              : Math.round((currentCount + extractedWeight) * 100) / 100;
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           setScanState({ phase: "saved", newCount: newQty, unit: scanUnit });
           onWeightApplied(lineId, newQty);
@@ -369,7 +369,7 @@ export default function CatchWeightScanModal({
         const newQty =
           typeof responseData?.qty === "number"
             ? responseData.qty
-            : Math.round((currentCount + weightToApply) * 1000) / 1000;
+            : Math.round((currentCount + weightToApply) * 100) / 100;
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setScanState({ phase: "saved", newCount: newQty, unit: scanUnit });
         onWeightApplied(lineId, newQty);
@@ -537,7 +537,7 @@ export default function CatchWeightScanModal({
           const isLow = conf === "low";
           const isMedium = conf === "medium";
           const isEditable = isLow || isMedium;
-          const displayWeight = editedWeight ?? String(scanState.weight);
+          const displayWeight = editedWeight ?? scanState.weight.toFixed(2);
           const confBg = conf === "high" ? "#DCFCE7" : conf === "medium" ? "#FEF3C7" : "#FEE2E2";
           const confColor = conf === "high" ? "#166534" : conf === "medium" ? "#92400E" : "#991B1B";
           return (
@@ -579,7 +579,15 @@ export default function CatchWeightScanModal({
                     <TextInput
                       style={styles.weightInput}
                       value={displayWeight}
-                      onChangeText={(v) => setEditedWeight(v)}
+                      onChangeText={(v) => {
+                        const clean = v.replace(/[^0-9.]/g, "");
+                        const parts = clean.split(".");
+                        const sanitised =
+                          parts.length > 1
+                            ? parts[0] + "." + parts.slice(1).join("").slice(0, 2)
+                            : clean;
+                        setEditedWeight(sanitised);
+                      }}
                       keyboardType="decimal-pad"
                       selectTextOnFocus
                       testID="cw-weight-input"
@@ -588,7 +596,7 @@ export default function CatchWeightScanModal({
                   </View>
                 ) : (
                   <Text style={styles.weightValue}>
-                    {scanState.weight} {scanState.unit ?? "lbs"}
+                    {scanState.weight.toFixed(2)} {scanState.unit ?? "lbs"}
                   </Text>
                 )}
               </View>
@@ -637,7 +645,7 @@ export default function CatchWeightScanModal({
               <View>
                 <Text style={styles.savedTitle}>Weight Applied</Text>
                 <Text style={styles.savedSub}>
-                  New total: {scanState.newCount} {scanState.unit ?? "lbs"}
+                  New total: {scanState.newCount.toFixed(2)} {scanState.unit ?? "lbs"}
                 </Text>
               </View>
             </View>
