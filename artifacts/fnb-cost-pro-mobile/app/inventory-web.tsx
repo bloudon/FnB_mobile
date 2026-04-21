@@ -218,26 +218,8 @@ export default function InventoryWebScreen() {
     });
   }, [navigation]);
 
-  // Message bridge: receive SCAN_CATCH_WEIGHT from the web app (Bug B)
-  const handleWebViewMessage = useCallback((event: WebViewMessageEvent) => {
-    try {
-      const msg = JSON.parse(event.nativeEvent.data) as Record<string, unknown>;
-      if (msg.type === "SCAN_CATCH_WEIGHT") {
-        const lineId = typeof msg.lineId === "string" ? msg.lineId : "";
-        const itemId = typeof msg.itemId === "string" ? msg.itemId : lineId;
-        const itemName = typeof msg.itemName === "string" ? msg.itemName : "Item";
-        const sessionId = typeof msg.sessionId === "string" ? msg.sessionId : (selectedSessionId ?? null);
-        if (lineId) {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          setCwBridgeTarget({ lineId, itemId, sessionId, itemName });
-        }
-      }
-    } catch {
-      // ignore non-JSON messages
-    }
-  }, [selectedSessionId]);
-
-  // Post weight result back into the WebView (Bug C — prevents the web app getting stuck with -1)
+  // Post weight result back into the WebView (Bug C — prevents the web app getting stuck with -1).
+  // Declared before handleWebViewMessage so it can be referenced in that callback's dep array.
   const postWeightResult = useCallback((lineId: string, weight: number) => {
     const js = `(function(){
       window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{
@@ -247,7 +229,8 @@ export default function InventoryWebScreen() {
     webViewRef.current?.injectJavaScript(js);
   }, []);
 
-  // Post cancellation signal back into the WebView so the web app can undo its optimistic update
+  // Post cancellation signal back into the WebView so the web app can undo its optimistic update.
+  // Declared before handleWebViewMessage so it can be referenced in that callback's dep array.
   const postCancelResult = useCallback((lineId: string) => {
     const js = `(function(){
       window.dispatchEvent(new CustomEvent('nativeCatchWeightResult',{
@@ -256,6 +239,58 @@ export default function InventoryWebScreen() {
     })();true;`;
     webViewRef.current?.injectJavaScript(js);
   }, []);
+
+  // Message bridge: receive SCAN_CATCH_WEIGHT from the web app (Bug B).
+  // If no sessionId is available (neither from the message nor from ScanContext),
+  // we lazy-fetch the active session — same pattern as handleScan — before opening
+  // the modal so the bridge never silently fails.
+  const handleWebViewMessage = useCallback((event: WebViewMessageEvent) => {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(event.nativeEvent.data) as Record<string, unknown>;
+    } catch {
+      return; // ignore non-JSON messages
+    }
+
+    if (msg.type !== "SCAN_CATCH_WEIGHT") return;
+
+    const lineId = typeof msg.lineId === "string" ? msg.lineId : "";
+    if (!lineId) return;
+
+    const itemId = typeof msg.itemId === "string" ? msg.itemId : lineId;
+    const itemName = typeof msg.itemName === "string" ? msg.itemName : "Item";
+    const msgSessionId = typeof msg.sessionId === "string" ? msg.sessionId : null;
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    const resolvedId = msgSessionId ?? selectedSessionId;
+    if (resolvedId) {
+      setCwBridgeTarget({ lineId, itemId, sessionId: resolvedId, itemName });
+      return;
+    }
+
+    // No sessionId in context yet — lazy-fetch the active session before opening
+    getToken().then((token) => {
+      if (!token) return null;
+      return fetch(`${backendUrl}/api/mobile/sessions/active`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }).then((res) => {
+      if (res && res.ok) return res.json();
+      return null;
+    }).then((data) => {
+      const id = Array.isArray(data) ? data[0]?.id : data?.id;
+      if (id) {
+        setSelectedSessionId(id);
+        setCwBridgeTarget({ lineId, itemId, sessionId: id, itemName });
+      } else {
+        // Could not resolve a session — post a cancel so the web app does not get stuck
+        postCancelResult(lineId);
+      }
+    }).catch(() => {
+      postCancelResult(lineId);
+    });
+  }, [selectedSessionId, backendUrl, getToken, setSelectedSessionId, postCancelResult]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
