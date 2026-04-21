@@ -107,8 +107,6 @@ export default function CatchWeightScanModal({
   const [facing] = useState<CameraType>("back");
   const [scanState, setScanState] = useState<ScanState>({ phase: "camera" });
   const sheetAnim = useRef(new Animated.Value(0)).current;
-  // Buffer the photo so the confirm step can re-send it with applyToLine=true
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
   // Tracks user-edited weight for medium/low confidence flows (null = use extracted value)
   const [editedWeight, setEditedWeight] = useState<string | null>(null);
   // Auto-capture countdown (null = not running, 0 = fire now, 1-2 = display)
@@ -123,7 +121,6 @@ export default function CatchWeightScanModal({
     if (!visible) {
       setScanState({ phase: "camera" });
       sheetAnim.setValue(0);
-      setPhotoUri(null);
       setEditedWeight(null);
       setCountdown(null);
       isCapturingRef.current = false;
@@ -191,10 +188,7 @@ export default function CatchWeightScanModal({
   }, [sheetAnim]);
 
   const sendCatchWeightRequest = useCallback(
-    async (
-      uri: string,
-      opts: { applyToLine?: boolean } = {}
-    ): Promise<{ status: number; data: unknown }> => {
+    async (uri: string): Promise<{ status: number; data: unknown }> => {
       const formData = new FormData();
       formData.append("image", {
         uri,
@@ -204,9 +198,6 @@ export default function CatchWeightScanModal({
       formData.append("sessionId", sessionId);
       formData.append("itemId", itemId);
       formData.append("lineId", lineId);
-      if (opts.applyToLine) {
-        formData.append("applyToLine", "true");
-      }
 
       const authToken = await getToken();
       const url = `${backendUrl}/api/mobile/catch-weight-scan`;
@@ -259,7 +250,6 @@ export default function CatchWeightScanModal({
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setScanState({ phase: "uploading" });
-      setPhotoUri(photo.uri);
       setEditedWeight(null);
 
       try {
