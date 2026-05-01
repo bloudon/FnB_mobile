@@ -260,8 +260,10 @@ export default function CatchWeightScanModal({
           if (weight !== null) {
             const confidence = parseCatchWeightConfidence(data);
             const unit = parseCatchWeightUnit(data);
-            // High-confidence auto-apply in sweep-review (onWeightRead) mode — no sheet needed
-            if (onWeightRead && confidence === "high") {
+            // Auto-apply in sweep-review (onWeightRead) mode — skip the sheet for high/low
+            // confidence so the weight fills in immediately. Null confidence (AI uncertain)
+            // still shows the sheet so the user can verify before the value is committed.
+            if (onWeightRead && (confidence === "high" || confidence === "low")) {
               await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               onWeightRead(weight);
               return;

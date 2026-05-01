@@ -703,11 +703,19 @@ router.post(
       return;
     }
 
-    const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = files.map((file) => ({
+    const imageMessagesAuto: OpenAI.Chat.ChatCompletionContentPart[] = files.map((file) => ({
       type: "image_url" as const,
       image_url: {
         url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
         detail: "auto" as const,
+      },
+    }));
+    // Fallback uses detail:"high" so gpt-4o can resolve small label text that mini missed
+    const imageMessagesHigh: OpenAI.Chat.ChatCompletionContentPart[] = files.map((file) => ({
+      type: "image_url" as const,
+      image_url: {
+        url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
+        detail: "high" as const,
       },
     }));
 
@@ -718,7 +726,14 @@ router.post(
       { role: "system", content: CATCH_WEIGHT_SYSTEM_PROMPT },
       {
         role: "user",
-        content: [{ type: "text", text: userText }, ...imageMessages],
+        content: [{ type: "text", text: userText }, ...imageMessagesAuto],
+      },
+    ];
+    const catchWeightMessagesFallback: OpenAI.Chat.ChatCompletionMessageParam[] = [
+      { role: "system", content: CATCH_WEIGHT_SYSTEM_PROMPT },
+      {
+        role: "user",
+        content: [{ type: "text", text: userText }, ...imageMessagesHigh],
       },
     ];
 
@@ -751,7 +766,7 @@ router.post(
         const fallbackCompletion = await openai.chat.completions.create({
           model: "gpt-4o",
           max_tokens: 512,
-          messages: catchWeightMessages,
+          messages: catchWeightMessagesFallback,
         });
         rawContent = fallbackCompletion.choices[0]?.message?.content ?? rawContent;
       } catch {
