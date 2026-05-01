@@ -714,24 +714,49 @@ router.post(
     const userText = `Please read the net weight from ${files.length === 1 ? "this label" : "these labels"}.`;
     const openai = buildOpenAIClient();
 
+    const catchWeightMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+      { role: "system", content: CATCH_WEIGHT_SYSTEM_PROMPT },
+      {
+        role: "user",
+        content: [{ type: "text", text: userText }, ...imageMessages],
+      },
+    ];
+
     let rawContent: string;
     try {
       const completion = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: "gpt-4o-mini",
         max_tokens: 512,
-        messages: [
-          { role: "system", content: CATCH_WEIGHT_SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: [{ type: "text", text: userText }, ...imageMessages],
-          },
-        ],
+        messages: catchWeightMessages,
       });
       rawContent = completion.choices[0]?.message?.content ?? "";
     } catch (err) {
-      const message = err instanceof Error ? err.message : "GPT-4o request failed";
+      const message = err instanceof Error ? err.message : "AI request failed";
       res.status(502).json({ error: message });
       return;
+    }
+
+    // If mini model returned no usable confidence or malformed JSON, fall back to gpt-4o for accuracy
+    const miniJsonStr = rawContent.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    let miniParsed: Record<string, unknown> | null = null;
+    try {
+      miniParsed = JSON.parse(miniJsonStr) as Record<string, unknown>;
+    } catch {
+      // Will be handled below; parse failure also triggers fallback
+    }
+    const miniConf = miniParsed?.["confidence"];
+    const needsFallback = miniParsed === null || miniConf === "none";
+    if (needsFallback) {
+      try {
+        const fallbackCompletion = await openai.chat.completions.create({
+          model: "gpt-4o",
+          max_tokens: 512,
+          messages: catchWeightMessages,
+        });
+        rawContent = fallbackCompletion.choices[0]?.message?.content ?? rawContent;
+      } catch {
+        // Keep the mini result — fallback failure is non-fatal
+      }
     }
 
     const jsonStr = rawContent
