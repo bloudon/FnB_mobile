@@ -12,7 +12,7 @@ import {
   companies,
   users,
 } from "@workspace/db/schema";
-import { eq, and, sql, isNull, isNotNull, desc, asc } from "drizzle-orm";
+import { eq, and, sql, isNull, isNotNull, desc, asc, inArray } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { z } from "zod";
 
@@ -307,6 +307,7 @@ router.get(
         id: inventoryItems.id,
         name: inventoryItems.name,
         unit: inventoryItems.unit,
+        barcode: inventoryItems.barcode,
         categoryId: inventoryItems.categoryId,
         categoryName: categories.name,
         isCatchWeightCategory: categories.isCatchWeightCategory,
@@ -332,6 +333,7 @@ router.get(
         id: item.id,
         name: item.name,
         unit: item.unit ?? null,
+        barcode: item.barcode ?? null,
         categoryId: item.categoryId ?? "",
         categoryName: item.categoryName ?? "",
         isCatchWeightCategory: item.isCatchWeightCategory ?? false,
@@ -375,6 +377,7 @@ router.get(
         id: inventoryItems.id,
         name: inventoryItems.name,
         unit: inventoryItems.unit,
+        barcode: inventoryItems.barcode,
         categoryId: inventoryItems.categoryId,
         categoryName: categories.name,
         isCatchWeightCategory: categories.isCatchWeightCategory,
@@ -401,6 +404,7 @@ router.get(
         id: item.id,
         name: item.name,
         unit: item.unit ?? null,
+        barcode: item.barcode ?? null,
         categoryId: item.categoryId ?? "",
         categoryName: item.categoryName ?? "",
         isCatchWeightCategory: item.isCatchWeightCategory ?? false,
@@ -414,6 +418,57 @@ router.get(
           item.expectedCount != null ? Number(item.expectedCount) : null,
       }))
     );
+  }
+);
+
+router.delete(
+  "/sessions/:sessionId/inventory",
+  requireAuth,
+  async (req, res) => {
+    const { sessionId } = req.params;
+    const companyId = req.user!.companyId;
+    const { categoryId: filterCategoryId, locationId: filterLocationId } = req.query;
+
+    const session = await db.query.sessions.findFirst({
+      where: and(eq(sessions.id, sessionId), eq(sessions.companyId, companyId)),
+    });
+
+    if (!session) {
+      res.status(404).json({ error: "Session not found" });
+      return;
+    }
+
+    let itemWhere = eq(inventoryItems.companyId, companyId);
+    if (filterCategoryId && typeof filterCategoryId === "string") {
+      itemWhere = and(itemWhere, eq(inventoryItems.categoryId, filterCategoryId))!;
+    }
+    if (filterLocationId && typeof filterLocationId === "string") {
+      itemWhere = and(itemWhere, eq(inventoryItems.locationId, filterLocationId))!;
+    }
+
+    const matchingItems = await db
+      .select({ id: inventoryItems.id })
+      .from(inventoryItems)
+      .where(itemWhere);
+
+    if (matchingItems.length === 0) {
+      res.json({ reset: 0 });
+      return;
+    }
+
+    const itemIds = matchingItems.map((i) => i.id);
+
+    await db
+      .update(sessionCountLines)
+      .set({ currentCount: "0" })
+      .where(
+        and(
+          eq(sessionCountLines.sessionId, sessionId),
+          inArray(sessionCountLines.inventoryItemId, itemIds)
+        )
+      );
+
+    res.json({ reset: itemIds.length });
   }
 );
 

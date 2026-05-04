@@ -1,0 +1,22 @@
+What to tell mobile devs
+Already live (schema changes applied at startup)
+These are already in the database — mobile needs to be aware they exist:
+
+inventory_items has a barcode column (text, nullable). Mobile already reads inventory items, so this field is available on any existing item fetch.
+inventory_items has new columns: container_size (real), container_label (text), case_pkg_count (real) — used for the case/container/loose count decomposition.
+inventory_count_lines has a new container_qty (real) column alongside case_qty and loose_units.
+inventory_counts now has a name (text) field.
+shelf_scan_sessions has an inventory_count_id field linking shelf scans to a count session.
+vendors and receipts both have a receive_by_unit (integer, default 0) flag.
+In progress / coming soon — things that touch mobile UX directly
+Task	What it means for mobile
+#127 (active)	A "Clear all entries" action is being added to the mobile count page (count-session-mobile.tsx). Uses DELETE /api/inventory-count-entries/:entryId in bulk with confirmation. Mobile UI will change.
+#128 (next up)	The variance/audit report will gain per-location cost totals. If mobile has its own report view, it should expect new grouped data in the count variance response.
+#129	A CSV export button is coming to the count session/variance report. Likely desktop-only, but if mobile has that screen, it should account for it.
+#130	The scan-failure flow on mobile is changing — instead of a toast that dead-ends, it will open an inline item picker to assign the scanned barcode on the spot. This is a significant UX flow change on the mobile count page.
+#131	The barcode field on inventory items will now be editable via the desktop form. Mobile scanning already depends on this field being populated — no API change, but coverage improves.
+API endpoints mobile should already be using
+DELETE /api/inventory-count-entries/:entryId — for removing individual count entries (used in both desktop and mobile count session)
+GET/POST/PATCH/DELETE /api/inventory-items/:id/recipe-units — for per-item unit configuration (recipe + issue units)
+POST /api/inventory-items/:id/recipe-units/reorder — for drag-to-reorder (type: "recipe" or "issue")
+The most impactful items for mobile devs to action on are #127 (count page UI change in progress now) and #130 (scan failure flow redesign). Both directly modify count-session-mobile.tsx

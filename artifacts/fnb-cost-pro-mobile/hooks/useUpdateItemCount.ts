@@ -70,6 +70,32 @@ export function useUpdateItemCount(sessionId: string) {
 
   const clearSaveError = useCallback(() => setHasSaveError(false), []);
 
+  const clearAllCounts = useCallback(
+    async (filter?: { categoryId?: string; locationId?: string }): Promise<boolean> => {
+      const params = new URLSearchParams();
+      if (filter?.categoryId) params.set("categoryId", filter.categoryId);
+      if (filter?.locationId) params.set("locationId", filter.locationId);
+      const qs = params.toString();
+      const url = `${backendUrl}/api/mobile/sessions/${sessionId}/inventory${qs ? `?${qs}` : ""}`;
+      try {
+        const token = await getToken();
+        const res = await fetch(url, {
+          method: "DELETE",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          setHasSaveError(true);
+          return false;
+        }
+        return true;
+      } catch {
+        setHasSaveError(true);
+        return false;
+      }
+    },
+    [getToken, backendUrl, sessionId]
+  );
+
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === "background" || nextState === "inactive") {
@@ -83,5 +109,5 @@ export function useUpdateItemCount(sessionId: string) {
     };
   }, [flushAll]);
 
-  return { saveCount, flushAll, hasSaveError, clearSaveError };
+  return { saveCount, flushAll, hasSaveError, clearSaveError, clearAllCounts };
 }

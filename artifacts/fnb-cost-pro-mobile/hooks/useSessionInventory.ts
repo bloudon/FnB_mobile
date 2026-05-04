@@ -7,6 +7,7 @@ export interface InventoryItem {
   inventoryItemId: string;
   name: string;
   unit: string | null;
+  barcode: string | null;
   categoryId: string;
   categoryName: string;
   locationId: string | null;
@@ -53,6 +54,7 @@ function normalizeItem(raw: Record<string, unknown>): InventoryItem {
     inventoryItemId: str(raw.inventoryItemId ?? raw.inventory_item_id ?? raw.id),
     name: str(raw.name),
     unit: strOrNull(raw.unit ?? raw.unitName ?? raw.unit_name),
+    barcode: strOrNull(raw.barcode ?? raw.barcodeValue ?? raw.barcode_value),
     categoryId: str(raw.categoryId ?? raw.category_id ?? raw.categoryName ?? raw.category_name),
     categoryName: str(raw.categoryName ?? raw.category_name ?? raw.category),
     locationId: strOrNull(raw.locationId ?? raw.location_id),

@@ -59,6 +59,7 @@ export const inventoryItems = pgTable("inventory_items", {
   categoryId: uuid("category_id").references(() => categories.id),
   locationId: uuid("location_id").references(() => locations.id),
   expectedCount: numeric("expected_count"),
+  barcode: text("barcode"),
 });
 
 export const sessions = pgTable("sessions", {

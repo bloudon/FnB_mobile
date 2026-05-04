@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   RefreshControl,
@@ -172,11 +173,12 @@ export default function CountScreen() {
   }, [categoryId, locationId]);
 
   const { sections, allItems, isLoading, error, refetch } = useSessionInventory(id ?? "", filter);
-  const { saveCount, flushAll, hasSaveError, clearSaveError } = useUpdateItemCount(id ?? "");
+  const { saveCount, flushAll, hasSaveError, clearSaveError, clearAllCounts } = useUpdateItemCount(id ?? "");
 
   const [localCounts, setLocalCounts] = useState<Record<string, number>>({});
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isClearingAll, setIsClearingAll] = useState(false);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -190,6 +192,40 @@ export default function CountScreen() {
     await flushAll();
     setIsSyncing(false);
   }, [flushAll, clearSaveError]);
+
+  const handleClearAll = useCallback(() => {
+    const scopeLabel = groupName
+      ? `"${groupName}"`
+      : "this session";
+    Alert.alert(
+      "Clear all entries?",
+      `This will reset all counts in ${scopeLabel} to zero. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear all",
+          style: "destructive",
+          onPress: async () => {
+            if (isClearingAll) return;
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            setIsClearingAll(true);
+            await flushAll();
+            const ok = await clearAllCounts(
+              categoryId ? { categoryId } : locationId ? { locationId } : undefined
+            );
+            if (ok) {
+              setLocalCounts((prev) => {
+                const next = { ...prev };
+                for (const item of allItems) next[item.id] = 0;
+                return next;
+              });
+            }
+            setIsClearingAll(false);
+          },
+        },
+      ]
+    );
+  }, [allItems, localCounts, groupName, isClearingAll, flushAll, clearAllCounts, categoryId, locationId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -440,6 +476,19 @@ export default function CountScreen() {
               testID="header-scan-btn"
             >
               <Feather name="camera" size={20} color="#D97706" />
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.headerClearBtn, { opacity: (pressed || isClearingAll) ? 0.5 : 1 }]}
+              onPress={handleClearAll}
+              disabled={isClearingAll || isLoading || allItems.length === 0}
+              hitSlop={8}
+              testID="clear-all-btn"
+            >
+              {isClearingAll ? (
+                <ActivityIndicator size={14} color="#EF4444" />
+              ) : (
+                <Feather name="trash-2" size={16} color="#EF4444" />
+              )}
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.syncBtn, pressed && { opacity: 0.65 }]}
@@ -883,6 +932,14 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     backgroundColor: "rgba(217,119,6,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerClearBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(239,68,68,0.12)",
     alignItems: "center",
     justifyContent: "center",
   },
