@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import WebView, { WebViewNavigation } from "react-native-webview";
+import WebView from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
 
 const COUNT_BASE_URL = "https://app.fnbcostpro.com/count";
@@ -38,7 +38,6 @@ export default function CountWebScreen() {
   const { getToken } = useAuth();
 
   const webViewRef = useRef<WebView>(null);
-  const canGoBackRef = useRef(false);
 
   const [mobileToken, setMobileToken] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(true);
@@ -85,11 +84,8 @@ export default function CountWebScreen() {
   }, [navigation, sessionName]);
 
   const handleBackPress = useCallback(() => {
-    if (canGoBackRef.current && webViewRef.current) {
-      webViewRef.current.goBack();
-      return true;
-    }
-    return false;
+    router.back();
+    return true;
   }, []);
 
   useFocusEffect(
@@ -99,10 +95,6 @@ export default function CountWebScreen() {
       return () => sub.remove();
     }, [handleBackPress])
   );
-
-  const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
-    canGoBackRef.current = navState.canGoBack;
-  }, []);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -168,7 +160,6 @@ export default function CountWebScreen() {
               setPageError(true);
             }
           }}
-          onNavigationStateChange={handleNavigationStateChange}
           style={styles.webview}
           javaScriptEnabled
           domStorageEnabled
