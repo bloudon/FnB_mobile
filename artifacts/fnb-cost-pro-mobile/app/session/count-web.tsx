@@ -165,7 +165,7 @@ export default function CountWebScreen() {
           domStorageEnabled
           sharedCookiesEnabled
           thirdPartyCookiesEnabled
-          allowsBackForwardNavigationGestures
+          allowsBackForwardNavigationGestures={false}
         />
       )}
 
