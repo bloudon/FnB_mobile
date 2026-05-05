@@ -91,7 +91,7 @@ function RootLayoutNav() {
         />
         <Stack.Screen
           name="session/count-web"
-          options={{ headerShown: false }}
+          options={{ title: "Count Items", ...HEADER_OPTIONS }}
         />
         <Stack.Screen
           name="inventory-web"

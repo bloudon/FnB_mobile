@@ -72,6 +72,15 @@ export default function CountWebScreen() {
   useEffect(() => {
     navigation.setOptions({
       title: sessionName ?? "Count Items",
+      headerLeft: () => (
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={10}
+          style={{ paddingHorizontal: 4, paddingVertical: 4 }}
+        >
+          <Feather name="arrow-left" size={22} color="#fff" />
+        </Pressable>
+      ),
     });
   }, [navigation, sessionName]);
 
