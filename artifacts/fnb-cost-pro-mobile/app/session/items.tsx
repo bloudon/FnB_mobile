@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useSessionItems } from "@/hooks/useSessionItems";
 import { useColors } from "@/hooks/useColors";
 
@@ -39,6 +40,7 @@ function SkeletonLine({ width, height = 14 }: { width: number | `${number}%`; he
 }
 
 export default function SessionItemsScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { sessionId, groupType, groupId, groupName, sessionName } = useLocalSearchParams<{
@@ -84,7 +86,7 @@ export default function SessionItemsScreen() {
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              {groupName ?? "Items"}
+              {groupName ?? t("items.items")}
             </Text>
             <Text style={styles.headerSub} numberOfLines={1}>
               {sessionName ?? ""}
@@ -121,7 +123,7 @@ export default function SessionItemsScreen() {
           <Feather name="alert-circle" size={28} color={colors.destructive} />
           <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
           <Pressable style={[styles.retryBtn, { borderColor: colors.primary }]} onPress={refetch}>
-            <Text style={[styles.retryText, { color: colors.primary }]}>Try Again</Text>
+            <Text style={[styles.retryText, { color: colors.primary }]}>{t("items.tryAgain")}</Text>
           </Pressable>
         </ScrollView>
       ) : (
@@ -140,7 +142,7 @@ export default function SessionItemsScreen() {
               color={colors.primary}
             />
             <Text style={[styles.summaryText, { color: colors.foreground }]}>
-              {items.length} {items.length === 1 ? "item" : "items"} in {groupName}
+              {t("items.itemCount", { count: items.length, group: groupName })}
             </Text>
           </View>
 
@@ -148,7 +150,7 @@ export default function SessionItemsScreen() {
             <View style={styles.centerBox}>
               <Feather name="package" size={32} color={colors.mutedForeground} />
               <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                No items counted yet in this {groupType}
+                {t("items.noItemsCounted", { type: groupType })}
               </Text>
             </View>
           ) : (

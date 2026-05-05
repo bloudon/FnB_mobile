@@ -1,0 +1,59 @@
+What the Mobile Team Needs for EN/ES Language Support
+1. One gap to fix first — the mobile login response is missing the language field
+When the web app logs in via GET /api/auth/me, the server already returns preferredLanguage. But the mobile-specific login endpoint (POST /api/mobile/login) does not include it in its response yet. The mobile team currently gets back:
+
+{ "token", "userId", "companyId", "email", "firstName", "lastName", "name", "role" }
+
+preferredLanguage is absent. Two ways to resolve this (your call which approach to take):
+
+Option A (easiest): The mobile app calls GET /api/auth/me immediately after login (it already receives the Bearer token, so it can do this). The full user object including preferredLanguage is returned there.
+Option B (cleaner): A small server change adds preferredLanguage to the POST /api/mobile/login response directly, matching the same pattern as the web.
+2. How to read the user's saved language preference
+Endpoint: GET /api/auth/me
+Auth: Authorization: Bearer <token> (same token from mobile login)
+
+Relevant field in the response:
+
+{
+  "preferredLanguage": "en"
+}
+
+Valid values are "en" or "es". Default is always "en".
+
+The mobile app should read this on login and apply it to whatever i18n library it uses (e.g. expo-localization, react-i18next).
+
+3. How to save a language change the user makes in the mobile app
+Endpoint: PATCH /api/auth/me/language
+Auth: Authorization: Bearer <token>
+Request body:
+
+{ "preferredLanguage": "es" }
+
+Success response:
+
+{ "preferredLanguage": "es" }
+
+Error: Returns 400 if the value is anything other than "en" or "es".
+
+This is a fire-and-forget call — the mobile app should update its local state immediately and send this in the background. The preference is then synced across web and mobile for the same user.
+
+4. The translation strings themselves
+The web app's bilingual dictionary lives in client/src/lib/app-translations.ts. This is a plain JavaScript/TypeScript object with English and Spanish strings for every screen, organized by feature area (common, nav, auth, inventory, recipes, vendors, orders, etc.).
+
+The mobile team can use this file as a reference document for what all the strings should say in Spanish — they don't import it directly since the Expo app has its own build system. They would copy the Spanish strings into whatever format their i18n library expects (JSON locale files for react-i18next are the most common).
+
+The structure maps cleanly:
+
+app-translations.ts → es.inventory.title  =  "Artículos de Inventario"
+react-i18next JSON  → es/inventory.json   =  { "title": "Artículos de Inventario" }
+
+5. Summary of what to hand off
+What	Detail
+Language field name	preferredLanguage
+Valid values	"en" or "es"
+Where to read it after login	GET /api/auth/me → preferredLanguage
+Where to save a change	PATCH /api/auth/me/language with { preferredLanguage: "es" }
+Auth method	Bearer token (same as all other mobile API calls)
+Mobile login gap	POST /api/mobile/login does not yet return preferredLanguage — needs server fix or a follow-up GET /api/auth/me call
+Spanish strings reference	client/src/lib/app-translations.ts — es object
+The only server-side work that doesn't exist yet is adding preferredLanguage to the POST /api/mobile/login response. Everything else — the DB column, the GET /api/auth/me field, and the PATCH endpoint — is already live.

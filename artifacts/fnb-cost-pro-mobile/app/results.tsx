@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
@@ -277,6 +278,7 @@ function parseCatchWeightUnit(data: unknown): string | null {
 }
 
 export default function ResultsScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { getToken } = useAuth();
@@ -582,10 +584,10 @@ export default function ResultsScreen() {
       <View style={[styles.centered, { backgroundColor: colors.background }]}>
         <Feather name="inbox" size={48} color={colors.mutedForeground} />
         <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-          No scan results yet
+          {t("results.noScanResults")}
         </Text>
         <Text style={[styles.emptyDesc, { color: colors.mutedForeground }]}>
-          Scan an inventory item to see the results here.
+          {t("results.scanDesc")}
         </Text>
         <Pressable
           style={({ pressed }) => [
@@ -596,7 +598,7 @@ export default function ResultsScreen() {
         >
           <Feather name="camera" size={18} color={colors.primaryForeground} />
           <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
-            Start Scanning
+            {t("results.startScanning")}
           </Text>
         </Pressable>
       </View>
@@ -694,8 +696,8 @@ export default function ResultsScreen() {
                 <ActivityIndicator size="small" color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Matching items…</Text>
-                <Text style={styles.applyCardSub}>Loading inventory to find matches</Text>
+                <Text style={styles.applyCardTitle}>{t("results.matchingItems")}</Text>
+                <Text style={styles.applyCardSub}>{t("results.loadingInventoryMatches")}</Text>
               </View>
             </View>
           </View>
@@ -708,7 +710,7 @@ export default function ResultsScreen() {
                 <Feather name="alert-circle" size={18} color="#DC2626" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>Could not match items</Text>
+                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>{t("results.couldNotMatch")}</Text>
                 <Text style={[styles.applyCardSub, { color: "#B91C1C" }]}>{segmentFetchError}</Text>
               </View>
             </View>
@@ -723,9 +725,9 @@ export default function ResultsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.applyCardTitle}>
-                  Review {segmentPending.length} matched {segmentPending.length === 1 ? "item" : "items"}
+                  {t("results.reviewMatched", { count: segmentPending.length })}
                 </Text>
-                <Text style={styles.applyCardSub}>Confirm before saving counts</Text>
+                <Text style={styles.applyCardSub}>{t("results.confirmBeforeSaving")}</Text>
               </View>
             </View>
 
@@ -735,7 +737,7 @@ export default function ResultsScreen() {
                 onPress={() => setSegmentMode("replace")}
               >
                 <Text style={[styles.modeBtnText, segmentMode === "replace" && styles.modeBtnTextActive]}>
-                  Replace
+                  {t("results.replace")}
                 </Text>
               </Pressable>
               <Pressable
@@ -743,7 +745,7 @@ export default function ResultsScreen() {
                 onPress={() => setSegmentMode("add")}
               >
                 <Text style={[styles.modeBtnText, segmentMode === "add" && styles.modeBtnTextActive]}>
-                  Add to existing
+                  {t("results.addToExisting")}
                 </Text>
               </Pressable>
             </View>
@@ -777,7 +779,7 @@ export default function ResultsScreen() {
                     <View key={match.lineId} style={[styles.reviewItemCard, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}>
                       <View style={styles.reviewItemNameRow}>
                         <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEE2E2", borderColor: "#FECACA" }]}>
-                          <Text style={[styles.reviewCatchWeightBadgeText, { color: "#DC2626" }]}>⚖ catch-wt</Text>
+                          <Text style={[styles.reviewCatchWeightBadgeText, { color: "#DC2626" }]}>{t("results.catchWeightBadge")}</Text>
                         </View>
                         <View style={styles.reviewItemNameWithBtn}>
                           <Text style={[styles.reviewItemName, { color: "#DC2626", flex: 1 }]}>{match.name}</Text>
@@ -788,12 +790,12 @@ export default function ResultsScreen() {
                             testID={`scan-label-btn-${match.lineId}`}
                           >
                             <Feather name="camera" size={15} color="#D97706" />
-                            <Text style={styles.reviewScanLabelBtnText}>Scan Label</Text>
+                            <Text style={styles.reviewScanLabelBtnText}>{t("results.scanLabel")}</Text>
                           </Pressable>
                         </View>
                       </View>
                       <View style={styles.reviewWeightEntryBlock}>
-                        <Text style={styles.reviewWeightEntryLabel}>Weight unreadable — enter total weight:</Text>
+                        <Text style={styles.reviewWeightEntryLabel}>{t("results.weightUnreadable")}</Text>
                         <TextInput
                           style={styles.catchWeightInput}
                           value={inputVal}
@@ -828,14 +830,14 @@ export default function ResultsScreen() {
                             ]}
                             testID={`catch-weight-apply-${match.lineId}`}
                           >
-                            <Text style={[styles.reviewActionBtnText, { color: inputValid ? "#15803D" : "#DC2626" }]}>Apply</Text>
+                            <Text style={[styles.reviewActionBtnText, { color: inputValid ? "#15803D" : "#DC2626" }]}>{t("results.apply")}</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => setSkippedUnreliableIds((prev) => new Set([...prev, match.lineId]))}
                             hitSlop={8}
                             style={styles.reviewActionBtn}
                           >
-                            <Text style={styles.reviewActionBtnText}>Skip</Text>
+                            <Text style={styles.reviewActionBtnText}>{t("results.skip")}</Text>
                           </Pressable>
                         </View>
                       </View>
@@ -853,23 +855,23 @@ export default function ResultsScreen() {
                     <View key={match.lineId} style={[styles.reviewItemCard, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
                       <View style={styles.reviewItemNameRow}>
                         <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" }]}>
-                          <Text style={styles.reviewCatchWeightBadgeText}>⚖ catch-wt</Text>
+                          <Text style={styles.reviewCatchWeightBadgeText}>{t("results.catchWeightBadge")}</Text>
                         </View>
                         <Text style={styles.reviewItemName}>{match.name}</Text>
                       </View>
                       <View style={styles.reviewStatRow}>
                         <View style={styles.reviewStatCell}>
-                          <Text style={styles.reviewStatLabel}>Before</Text>
+                          <Text style={styles.reviewStatLabel}>{t("results.before")}</Text>
                           <Text style={styles.reviewStatValue}>{match.currentCount.toFixed(2)}</Text>
                         </View>
                         <View style={styles.reviewStatDivider} />
                         <View style={styles.reviewStatCell}>
-                          <Text style={styles.reviewStatLabel}>Scan</Text>
+                          <Text style={styles.reviewStatLabel}>{t("results.scan")}</Text>
                           <Text style={styles.reviewStatValue}>+{parseFloat(overrideVal).toFixed(2)} lbs</Text>
                         </View>
                         <View style={styles.reviewStatDivider} />
                         <View style={styles.reviewStatCell}>
-                          <Text style={styles.reviewStatLabel}>After</Text>
+                          <Text style={styles.reviewStatLabel}>{t("results.after")}</Text>
                           <Text style={[styles.reviewStatValue, styles.reviewStatFinal]}>{finalQtyOverride.toFixed(2)} lbs</Text>
                         </View>
                       </View>
@@ -890,24 +892,24 @@ export default function ResultsScreen() {
                     <View style={styles.reviewItemNameRow}>
                       {match.isCatchWeightCategory ? (
                         <View style={[styles.reviewCatchWeightBadge, { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" }]}>
-                          <Text style={styles.reviewCatchWeightBadgeText}>⚖ catch-wt</Text>
+                          <Text style={styles.reviewCatchWeightBadgeText}>{t("results.catchWeightBadge")}</Text>
                         </View>
                       ) : null}
                       <Text style={styles.reviewItemName}>{match.name}</Text>
                     </View>
                     <View style={styles.reviewStatRow}>
                       <View style={styles.reviewStatCell}>
-                        <Text style={styles.reviewStatLabel}>Before</Text>
+                        <Text style={styles.reviewStatLabel}>{t("results.before")}</Text>
                         <Text style={styles.reviewStatValue}>{isCW ? match.currentCount.toFixed(2) : String(match.currentCount)}</Text>
                       </View>
                       <View style={styles.reviewStatDivider} />
                       <View style={styles.reviewStatCell}>
-                        <Text style={styles.reviewStatLabel}>Scan</Text>
+                        <Text style={styles.reviewStatLabel}>{t("results.scan")}</Text>
                         <Text style={styles.reviewStatValue}>{scanLabel}</Text>
                       </View>
                       <View style={styles.reviewStatDivider} />
                       <View style={styles.reviewStatCell}>
-                        <Text style={styles.reviewStatLabel}>After</Text>
+                        <Text style={styles.reviewStatLabel}>{t("results.after")}</Text>
                         <Text style={[styles.reviewStatValue, styles.reviewStatFinal]}>{finalLabel}</Text>
                       </View>
                     </View>
@@ -919,7 +921,7 @@ export default function ResultsScreen() {
             {segmentUnmatched.length > 0 && (
               <View style={{ gap: 8 }}>
                 <Text style={[styles.applyCardSub, { color: "#92400E" }]}>
-                  {segmentUnmatched.length} not matched — count manually:
+                  {t("results.notMatchedManual", { count: segmentUnmatched.length })}
                 </Text>
                 <View style={styles.reviewUnmatchedChips}>
                   {segmentUnmatched.map((name, i) => (
@@ -944,7 +946,7 @@ export default function ResultsScreen() {
                 >
                   <Feather name="check" size={18} color="#fff" />
                   <Text style={styles.applyBtnText}>
-                    Confirm & Save {saveCount} {saveCount === 1 ? "Count" : "Counts"}
+                    {t("results.confirmSave", { count: saveCount })}
                   </Text>
                 </Pressable>
               );
@@ -959,8 +961,8 @@ export default function ResultsScreen() {
                 <ActivityIndicator size="small" color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Saving counts…</Text>
-                <Text style={styles.applyCardSub}>Patching inventory lines</Text>
+                <Text style={styles.applyCardTitle}>{t("results.savingCounts")}</Text>
+                <Text style={styles.applyCardSub}>{t("results.patchingLines")}</Text>
               </View>
             </View>
           </View>
@@ -971,11 +973,11 @@ export default function ResultsScreen() {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Feather name="check-circle" size={18} color="#059669" />
               <Text style={styles.appliedText}>
-                {segmentResult.applied.length} saved
+                {t("results.savedCount", { count: segmentResult.applied.length })}
                 {segmentResult.unmatched.length > 0
-                  ? ` · ${segmentResult.unmatched.length} not matched`
+                  ? ` · ${t("results.notMatched", { count: segmentResult.unmatched.length })}`
                   : ""}
-                . Returning…
+                . {t("results.returning")}
               </Text>
             </View>
             {segmentResult.applied.map((a, i) => (
@@ -993,7 +995,7 @@ export default function ResultsScreen() {
                 <Feather name="alert-circle" size={18} color="#DC2626" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>Could not save counts</Text>
+                <Text style={[styles.applyCardTitle, { color: "#991B1B" }]}>{t("results.couldNotSave")}</Text>
                 <Text style={[styles.applyCardSub, { color: "#B91C1C" }]}>{segmentResult.error}</Text>
               </View>
             </View>
@@ -1007,7 +1009,7 @@ export default function ResultsScreen() {
                 <ActivityIndicator size="small" color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Saving count…</Text>
+                <Text style={styles.applyCardTitle}>{t("results.savingCount")}</Text>
                 <Text style={styles.applyCardSub} numberOfLines={1}>
                   {selectedItemName ?? "Selected item"}
                 </Text>
@@ -1023,7 +1025,7 @@ export default function ResultsScreen() {
                 <Text style={{ fontSize: 20 }}>⚖</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Catch Weight Accumulator</Text>
+                <Text style={styles.applyCardTitle}>{t("results.catchWeightAccumulator")}</Text>
                 <Text style={styles.applyCardSub} numberOfLines={1}>
                   {selectedItemName ?? "Selected item"}
                 </Text>
@@ -1034,13 +1036,13 @@ export default function ResultsScreen() {
               <View style={styles.lowConfCard}>
                 <View style={styles.lowConfHeader}>
                   <Feather name="alert-triangle" size={16} color="#B45309" />
-                  <Text style={styles.lowConfTitle}>Low confidence read</Text>
+                  <Text style={styles.lowConfTitle}>{t("results.lowConfRead")}</Text>
                 </View>
                 <Text style={styles.lowConfWeight}>
                   {lowConfidenceWeight.weight.toFixed(2)} {lowConfidenceWeight.unit ?? "lb"}
                 </Text>
                 <Text style={styles.lowConfSub}>
-                  The AI was uncertain reading this label. Verify the weight before adding.
+                  {t("results.lowConfSub")}
                 </Text>
                 <View style={styles.lowConfBtns}>
                   <Pressable
@@ -1052,14 +1054,14 @@ export default function ResultsScreen() {
                     testID="low-conf-confirm-btn"
                   >
                     <Feather name="check" size={14} color="#fff" />
-                    <Text style={styles.lowConfConfirmText}>Confirm Weight</Text>
+                    <Text style={styles.lowConfConfirmText}>{t("results.confirmWeight")}</Text>
                   </Pressable>
                   <Pressable
                     style={({ pressed }) => [styles.lowConfDiscardBtn, { opacity: pressed ? 0.75 : 1 }]}
                     onPress={() => setLowConfidenceWeight(null)}
                     testID="low-conf-discard-btn"
                   >
-                    <Text style={styles.lowConfDiscardText}>Discard</Text>
+                    <Text style={styles.lowConfDiscardText}>{t("results.discard")}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -1067,7 +1069,7 @@ export default function ResultsScreen() {
 
             {catchWeightEntries.length === 0 && !lowConfidenceWeight ? (
               <Text style={styles.applyHint}>
-                No weight read yet. Scan again if the label was not captured.
+                {t("results.noWeightYet")}
               </Text>
             ) : catchWeightEntries.length > 0 ? (
               <View style={styles.cwAccumulatorList}>
@@ -1078,7 +1080,7 @@ export default function ResultsScreen() {
                 >
                   {catchWeightEntries.map((w, i) => (
                     <View key={i} style={styles.cwEntry}>
-                      <Text style={styles.cwEntryLabel}>Case {i + 1}</Text>
+                      <Text style={styles.cwEntryLabel}>{t("results.caseN", { n: i + 1 })}</Text>
                       <Text style={styles.cwEntryWeight}>{w.toFixed(2)} lb</Text>
                       <Pressable
                         style={({ pressed }) => [styles.cwRemoveBtn, { opacity: pressed ? 0.6 : 1 }]}
@@ -1092,7 +1094,7 @@ export default function ResultsScreen() {
                   ))}
                 </ScrollView>
                 <View style={styles.cwTotalRow}>
-                  <Text style={styles.cwTotalLabel}>Total</Text>
+                  <Text style={styles.cwTotalLabel}>{t("results.total")}</Text>
                   <Text style={styles.cwTotalWeight}>{catchWeightTotal.toFixed(2)} lb</Text>
                 </View>
               </View>
@@ -1111,7 +1113,7 @@ export default function ResultsScreen() {
               testID="scan-another-case-btn"
             >
               <Feather name="camera" size={16} color="#D97706" />
-              <Text style={styles.cwScanMoreBtnText}>Scan Another Case</Text>
+              <Text style={styles.cwScanMoreBtnText}>{t("results.scanAnotherCase")}</Text>
             </Pressable>
 
             {catchWeightEntries.length > 0 && (
@@ -1126,7 +1128,7 @@ export default function ResultsScreen() {
               >
                 <Feather name="check" size={18} color="#fff" />
                 <Text style={styles.applyBtnText}>
-                  Save Total ({catchWeightTotal.toFixed(2)} lb)
+                  {t("results.saveTotal", { weight: catchWeightTotal.toFixed(2) })}
                 </Text>
               </Pressable>
             )}
@@ -1140,7 +1142,7 @@ export default function ResultsScreen() {
                 <Feather name="zap" size={20} color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.applyCardTitle}>Apply count to item</Text>
+                <Text style={styles.applyCardTitle}>{t("results.applyCountToItem")}</Text>
                 <Text style={styles.applyCardSub} numberOfLines={1}>
                   {selectedItemName ?? "Selected item"}
                 </Text>
@@ -1148,7 +1150,7 @@ export default function ResultsScreen() {
             </View>
 
             {suggestedCount === null && (
-              <Text style={styles.applyHint}>No matching count found in scan. Enter manually.</Text>
+              <Text style={styles.applyHint}>{t("results.noMatchFound")}</Text>
             )}
 
             <View style={styles.modeToggleRow}>
@@ -1157,7 +1159,7 @@ export default function ResultsScreen() {
                 onPress={() => setApplyMode("replace")}
               >
                 <Text style={[styles.modeBtnText, applyMode === "replace" && styles.modeBtnTextActive]}>
-                  Replace
+                  {t("results.replace")}
                 </Text>
               </Pressable>
               <Pressable
@@ -1165,14 +1167,14 @@ export default function ResultsScreen() {
                 onPress={() => setApplyMode("add")}
               >
                 <Text style={[styles.modeBtnText, applyMode === "add" && styles.modeBtnTextActive]}>
-                  Add to existing
+                  {t("results.addToExisting")}
                 </Text>
               </Pressable>
             </View>
 
             <View style={styles.applyInputRow}>
               <Text style={styles.applyInputLabel}>
-                {applyMode === "add" ? "Add quantity" : "New count"}
+                {applyMode === "add" ? t("results.addQuantity") : t("results.newCount")}
               </Text>
               <TextInput
                 style={[styles.applyInput, { borderColor: "#D97706" }]}
@@ -1188,8 +1190,11 @@ export default function ResultsScreen() {
 
             {applyMode === "add" && selectedItemCurrentCount !== null && (
               <Text style={[styles.applyHint, { color: "#059669" }]}>
-                Final count: {selectedItemCurrentCount} + {parseFloat(applyCountStr) || 0} ={" "}
-                {selectedItemCurrentCount + (parseFloat(applyCountStr) || 0)}
+                {t("results.finalCount", {
+                  current: selectedItemCurrentCount,
+                  add: parseFloat(applyCountStr) || 0,
+                  total: selectedItemCurrentCount + (parseFloat(applyCountStr) || 0),
+                })}
               </Text>
             )}
 
@@ -1208,7 +1213,7 @@ export default function ResultsScreen() {
             >
               <Feather name="check" size={18} color="#fff" />
               <Text style={styles.applyBtnText}>
-                {applyMode === "add" ? "Add to Count" : "Apply Count"}
+                {applyMode === "add" ? t("results.addToCount") : t("results.applyCount")}
               </Text>
             </Pressable>
           </View>
@@ -1218,7 +1223,7 @@ export default function ResultsScreen() {
           <View style={[styles.appliedBanner]}>
             <Feather name="check-circle" size={18} color="#059669" />
             <Text style={styles.appliedText}>
-              Count saved for {appliedItemNameRef.current ?? "item"}. Returning…
+              {t("results.countSavedFor", { name: appliedItemNameRef.current ?? t("common.item") })}
             </Text>
           </View>
         )}
@@ -1251,12 +1256,12 @@ export default function ResultsScreen() {
                 { color: success ? "#065F46" : "#991B1B" },
               ]}
             >
-              {success ? "Scan Complete" : "Scan Failed"}
+              {success ? t("results.scanComplete") : t("results.scanFailed")}
             </Text>
             {frameCount !== null && (
               <View style={styles.framePill}>
                 <Text style={styles.framePillText}>
-                  {frameCount} {frameCount === 1 ? "frame" : "frames"} analysed
+                  {t("results.framesAnalysed", { count: frameCount })}
                 </Text>
               </View>
             )}
@@ -1284,7 +1289,7 @@ export default function ResultsScreen() {
             ]}
           >
             <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Error
+              {t("results.error")}
             </Text>
             <Text style={[styles.errorText, { color: colors.destructive }]}>
               {error}
@@ -1297,7 +1302,7 @@ export default function ResultsScreen() {
             <View style={styles.sectionHeader}>
               <Feather name="package" size={16} color={colors.primary} />
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-                Inventory Items ({items.length})
+                {t("results.inventoryItems", { count: items.length })}
               </Text>
             </View>
             {items.map((item, i) => (
@@ -1355,7 +1360,7 @@ export default function ResultsScreen() {
             <View style={styles.sectionHeader}>
               <Feather name="info" size={16} color={colors.accent} />
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-                Notes ({notes.length})
+                {t("results.notes", { count: notes.length })}
               </Text>
             </View>
             {notes.map((note, i) => (
@@ -1385,7 +1390,7 @@ export default function ResultsScreen() {
             <View style={styles.sectionHeader}>
               <Feather name="code" size={16} color={colors.mutedForeground} />
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-                {hasItems ? "Raw Response" : "Server Response"}
+                {hasItems ? t("results.rawResponse") : t("results.serverResponse")}
               </Text>
             </View>
             <ScrollView
@@ -1424,7 +1429,7 @@ export default function ResultsScreen() {
         >
           <Feather name="home" size={16} color={colors.foreground} />
           <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>
-            Home
+            {t("results.home")}
           </Text>
         </Pressable>
         <Pressable
@@ -1441,7 +1446,7 @@ export default function ResultsScreen() {
         >
           <Feather name="camera" size={16} color={colors.primaryForeground} />
           <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
-            {isCatchWeightItem ? "Scan Another Case" : "Scan Again"}
+            {isCatchWeightItem ? t("results.scanAnotherCase") : t("results.scanAgain")}
           </Text>
         </Pressable>
       </View>

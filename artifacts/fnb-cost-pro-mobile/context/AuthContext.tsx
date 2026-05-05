@@ -9,9 +9,13 @@ import React, {
 } from "react";
 import { Platform } from "react-native";
 import { setAuthTokenGetter, setUnauthorizedHandler } from "@workspace/api-client-react";
+import i18n from "@/i18n";
 
 const TOKEN_KEY = "fnb_auth_token";
 const USER_KEY = "fnb_auth_user";
+const LANG_KEY = "fnb_language";
+
+const PROD_BASE = "https://app.fnbcostpro.com";
 
 export interface AuthUser {
   email: string;
@@ -19,16 +23,19 @@ export interface AuthUser {
   userId?: string;
   companyId?: string;
   role?: string;
+  preferredLanguage?: string;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   isLoading: boolean;
+  language: string;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   getToken: () => Promise<string | null>;
   updateName: (name: string) => Promise<void>;
+  setLanguage: (lang: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -88,21 +95,49 @@ function extractName(data: Record<string, unknown>, token: string): string | und
   );
 }
 
+async function fetchPreferredLanguage(authToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${PROD_BASE}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json() as Record<string, unknown>;
+    const lang =
+      typeof data.preferredLanguage === "string"
+        ? data.preferredLanguage
+        : typeof (data.user as Record<string, unknown> | undefined)?.preferredLanguage === "string"
+        ? ((data.user as Record<string, unknown>).preferredLanguage as string)
+        : null;
+    if (lang === "en" || lang === "es") return lang;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [language, setLanguageState] = useState<string>("en");
 
   useEffect(() => {
     async function hydrate() {
       try {
-        const [storedToken, storedUser] = await Promise.all([
+        const [storedToken, storedUser, storedLang] = await Promise.all([
           secureGet(TOKEN_KEY),
           secureGet(USER_KEY),
+          secureGet(LANG_KEY),
         ]);
         if (storedToken && storedUser) {
           setToken(storedToken);
-          setUser(JSON.parse(storedUser) as AuthUser);
+          const parsedUser = JSON.parse(storedUser) as AuthUser;
+          setUser(parsedUser);
+          const lang = storedLang ?? parsedUser.preferredLanguage ?? "en";
+          if (lang === "en" || lang === "es") {
+            setLanguageState(lang);
+            i18n.changeLanguage(lang);
+          }
         }
       } catch {
         // If hydration fails we stay logged out
@@ -114,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const response = await fetch("https://app.fnbcostpro.com/api/mobile/login", {
+    const response = await fetch(`${PROD_BASE}/api/mobile/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
@@ -176,6 +211,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setToken(authToken);
     setUser(authUser);
+
+    // Fetch preferred language from /api/auth/me (fire after login)
+    const preferredLang = await fetchPreferredLanguage(authToken);
+    if (preferredLang) {
+      setLanguageState(preferredLang);
+      i18n.changeLanguage(preferredLang);
+      await secureSet(LANG_KEY, preferredLang);
+      authUser.preferredLanguage = preferredLang;
+      secureSet(USER_KEY, JSON.stringify(authUser)).catch(() => {});
+    }
+  }, []);
+
+  const setLanguage = useCallback(async (lang: string) => {
+    setLanguageState(lang);
+    i18n.changeLanguage(lang);
+    await secureSet(LANG_KEY, lang);
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, preferredLanguage: lang };
+      secureSet(USER_KEY, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+    // Fire-and-forget PATCH to production
+    secureGet(TOKEN_KEY).then((tok) => {
+      if (!tok) return;
+      fetch(`${PROD_BASE}/api/auth/me/language`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tok}`,
+        },
+        body: JSON.stringify({ language: lang }),
+      }).catch(() => {});
+    }).catch(() => {});
   }, []);
 
   const updateName = useCallback(async (name: string) => {
@@ -220,7 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout, getToken, updateName }}>
+    <AuthContext.Provider value={{ user, token, isLoading, language, login, logout, getToken, updateName, setLanguage }}>
       {children}
     </AuthContext.Provider>
   );

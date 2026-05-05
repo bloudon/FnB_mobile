@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
@@ -50,10 +51,11 @@ function formatRole(role?: string | null): string | null {
 }
 
 export default function SettingsScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { backendUrl, setBackendUrl } = useScan();
-  const { user, logout } = useAuth();
+  const { user, logout, language, setLanguage } = useAuth();
   const [inputValue, setInputValue] = useState(backendUrl);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,10 +92,10 @@ export default function SettingsScreen() {
 
   const handleReset = () => {
     Alert.alert(
-      "Reset to Default",
-      `Reset backend URL to:\n${DEFAULT_URL}`,
+      t("settings.resetDefault"),
+      `${t("settings.resetDefaultMsg")}\n${DEFAULT_URL}`,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
           text: "Reset",
           onPress: async () => {
@@ -109,7 +111,17 @@ export default function SettingsScreen() {
   const saveIconName =
     saveState === "saved" ? "check" : saveState === "saving" ? "loader" : "save";
   const saveLabel =
-    saveState === "saved" ? "Saved" : saveState === "saving" ? "Saving..." : "Auto-saves as you type";
+    saveState === "saved"
+      ? t("settings.saved")
+      : saveState === "saving"
+      ? t("settings.saving")
+      : t("settings.autoSaves");
+
+  const handleLanguageChange = async (lang: string) => {
+    if (lang === language) return;
+    Haptics.selectionAsync();
+    await setLanguage(lang);
+  };
 
   return (
     <ScrollView
@@ -121,9 +133,62 @@ export default function SettingsScreen() {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
+      {/* Language section */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
-          Backend Configuration
+          {t("settings.language")}
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border, paddingVertical: 12 },
+          ]}
+        >
+          <View style={styles.langRow}>
+            <Pressable
+              style={[
+                styles.langBtn,
+                language === "en" && { backgroundColor: colors.primary, borderColor: colors.primary },
+                language !== "en" && { borderColor: colors.border },
+              ]}
+              onPress={() => handleLanguageChange("en")}
+              testID="lang-en-btn"
+            >
+              <Text
+                style={[
+                  styles.langBtnText,
+                  { color: language === "en" ? "#fff" : colors.foreground },
+                ]}
+              >
+                {t("settings.english")}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[
+                styles.langBtn,
+                language === "es" && { backgroundColor: colors.primary, borderColor: colors.primary },
+                language !== "es" && { borderColor: colors.border },
+              ]}
+              onPress={() => handleLanguageChange("es")}
+              testID="lang-es-btn"
+            >
+              <Text
+                style={[
+                  styles.langBtnText,
+                  { color: language === "es" ? "#fff" : colors.foreground },
+                ]}
+              >
+                {t("settings.spanish")}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+
+      {/* Backend configuration */}
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
+          {t("settings.backendConfig")}
         </Text>
 
         <View
@@ -135,7 +200,7 @@ export default function SettingsScreen() {
           <View style={styles.fieldHeader}>
             <Feather name="server" size={16} color={colors.primary} />
             <Text style={[styles.fieldLabel, { color: colors.foreground }]}>
-              Backend URL
+              {t("settings.backendUrl")}
             </Text>
             <View style={[styles.savePill, {
               backgroundColor: saveState === "saved" ? colors.secondary : colors.muted,
@@ -178,7 +243,7 @@ export default function SettingsScreen() {
           />
 
           <Text style={[styles.fieldDesc, { color: colors.mutedForeground }]}>
-            Images are sent to{" "}
+            {t("settings.imagesDesc")}{" "}
             <Text style={{ color: colors.primary }}>
               {(inputValue.trim() || DEFAULT_URL).replace(/\/$/, "")}/api/mobile/sweep-scan
             </Text>
@@ -199,7 +264,7 @@ export default function SettingsScreen() {
       >
         <Feather name="rotate-ccw" size={16} color={colors.mutedForeground} />
         <Text style={[styles.resetBtnText, { color: colors.mutedForeground }]}>
-          Reset to Default
+          {t("settings.resetDefault")}
         </Text>
       </Pressable>
 
@@ -217,10 +282,10 @@ export default function SettingsScreen() {
             const devUrl = getDevUrl();
             if (!devUrl) return;
             Alert.alert(
-              "Switch to Dev Server",
-              `Point the app at the local dev server?\n${devUrl}`,
+              t("settings.switchDevServer"),
+              `${t("settings.switchDevServerMsg")}\n${devUrl}`,
               [
-                { text: "Cancel", style: "cancel" },
+                { text: t("common.cancel"), style: "cancel" },
                 {
                   text: "Switch",
                   onPress: async () => {
@@ -235,14 +300,14 @@ export default function SettingsScreen() {
         >
           <Feather name="zap" size={16} color={colors.primary} />
           <Text style={[styles.resetBtnText, { color: colors.primary }]}>
-            Reset to Dev Server
+            {t("settings.resetDevServer")}
           </Text>
         </Pressable>
       ) : null}
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
-          About
+          {t("settings.about")}
         </Text>
         <View
           style={[
@@ -251,13 +316,13 @@ export default function SettingsScreen() {
           ]}
         >
           {[
-            { label: "App", value: "FNB Cost Pro Mobile" },
-            { label: "Endpoint", value: "/api/mobile/sweep-scan" },
-            { label: "Method", value: "POST (multipart/form-data)" },
-            { label: "AI Model", value: "GPT-4o" },
-          ].map(({ label, value }, i, arr) => (
+            { labelKey: "settings.aboutApp", value: "FNB Cost Pro Mobile" },
+            { labelKey: "settings.aboutEndpoint", value: "/api/mobile/sweep-scan" },
+            { labelKey: "settings.aboutMethod", value: "POST (multipart/form-data)" },
+            { labelKey: "settings.aboutModel", value: "GPT-4o" },
+          ].map(({ labelKey, value }, i, arr) => (
             <View
-              key={label}
+              key={labelKey}
               style={[
                 styles.infoRow,
                 i < arr.length - 1 && {
@@ -267,7 +332,7 @@ export default function SettingsScreen() {
               ]}
             >
               <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>
-                {label}
+                {t(labelKey)}
               </Text>
               <Text style={[styles.infoValue, { color: colors.foreground }]}>
                 {value}
@@ -279,7 +344,7 @@ export default function SettingsScreen() {
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
-          Account
+          {t("settings.account")}
         </Text>
         <View
           style={[
@@ -287,7 +352,6 @@ export default function SettingsScreen() {
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          {/* Avatar header */}
           <View style={[styles.avatarHeader, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
             <View style={styles.avatarCircle}>
               <Text style={styles.avatarInitials}>
@@ -320,12 +384,12 @@ export default function SettingsScreen() {
             ]}
             onPress={() => {
               Alert.alert(
-                "Sign Out",
-                "Are you sure you want to sign out?",
+                t("settings.signOut"),
+                t("settings.signOutConfirm"),
                 [
-                  { text: "Cancel", style: "cancel" },
+                  { text: t("common.cancel"), style: "cancel" },
                   {
-                    text: "Sign Out",
+                    text: t("settings.signOut"),
                     style: "destructive",
                     onPress: async () => {
                       Haptics.notificationAsync(
@@ -340,7 +404,7 @@ export default function SettingsScreen() {
             testID="logout-button"
           >
             <Feather name="log-out" size={16} color="#DC2626" />
-            <Text style={styles.logoutText}>Sign Out</Text>
+            <Text style={styles.logoutText}>{t("settings.signOut")}</Text>
           </Pressable>
         </View>
       </View>
@@ -372,6 +436,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 12,
+  },
+  langRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  langBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  langBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
   },
   fieldHeader: {
     flexDirection: "row",

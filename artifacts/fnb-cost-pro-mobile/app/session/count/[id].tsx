@@ -21,6 +21,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useSessionInventory, InventoryItem, InventorySection } from "@/hooks/useSessionInventory";
 import { useUpdateItemCount } from "@/hooks/useUpdateItemCount";
@@ -140,6 +141,7 @@ function ItemRow({ item, count, onChangeCount, onTap, onScanCatchWeight, colors 
 }
 
 export default function CountScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const {
@@ -196,14 +198,14 @@ export default function CountScreen() {
   const handleClearAll = useCallback(() => {
     const scopeLabel = groupName
       ? `"${groupName}"`
-      : "this session";
+      : t("count.thisSession");
     Alert.alert(
-      "Clear all entries?",
-      `This will reset all counts in ${scopeLabel} to zero. This cannot be undone.`,
+      t("count.clearAll"),
+      t("count.clearAllMsg", { scope: scopeLabel }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
-          text: "Clear all",
+          text: t("count.clearAllBtn"),
           style: "destructive",
           onPress: async () => {
             if (isClearingAll) return;
@@ -225,7 +227,7 @@ export default function CountScreen() {
         },
       ]
     );
-  }, [allItems, localCounts, groupName, isClearingAll, flushAll, clearAllCounts, categoryId, locationId]);
+  }, [allItems, localCounts, groupName, isClearingAll, flushAll, clearAllCounts, categoryId, locationId, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -419,7 +421,7 @@ export default function CountScreen() {
               {groupName}
             </Text>
             <Text style={[styles.segmentProgress, { color: isComplete ? "#059669" : colors.mutedForeground }]}>
-              {countedItems} of {totalItems} items counted
+              {countedItems} {t("count.of")} {totalItems} {t("count.itemsCounted")}
             </Text>
           </View>
           {groupType !== "category" && (
@@ -432,7 +434,7 @@ export default function CountScreen() {
               testID="scan-segment-btn"
             >
               <Feather name="camera" size={16} color="#D97706" />
-              <Text style={styles.segmentScanText}>Scan</Text>
+              <Text style={styles.segmentScanText}>{t("camera.scan")}</Text>
             </Pressable>
           )}
         </View>
@@ -451,7 +453,7 @@ export default function CountScreen() {
         )}
       </View>
     );
-  }, [hasSegment, isLoading, error, groupType, groupName, countedItems, totalItems, progressPct, colors, handleScanSegment]);
+  }, [hasSegment, isLoading, error, groupType, groupName, countedItems, totalItems, progressPct, colors, handleScanSegment, t]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -462,7 +464,7 @@ export default function CountScreen() {
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              {hasSegment ? groupName : (sessionName ? sessionName : "Count Items")}
+              {hasSegment ? groupName : (sessionName ? sessionName : t("count.countItems"))}
             </Text>
             {hasSegment && sessionName ? (
               <Text style={styles.headerSub} numberOfLines={1}>{sessionName}</Text>
@@ -500,7 +502,7 @@ export default function CountScreen() {
               {isSyncing ? (
                 <ActivityIndicator size={14} color="#fff" />
               ) : (
-                <Text style={styles.syncBtnText}>Save</Text>
+                <Text style={styles.syncBtnText}>{t("common.save")}</Text>
               )}
             </Pressable>
           </View>
@@ -510,7 +512,7 @@ export default function CountScreen() {
           <View style={styles.progressContainer}>
             <View style={styles.progressLabelRow}>
               <Text style={styles.progressLabel}>
-                {countedItems} of {totalItems} items counted
+                {countedItems} {t("count.of")} {totalItems} {t("count.itemsCounted")}
               </Text>
               <Text style={styles.progressPct}>{progressPct}%</Text>
             </View>
@@ -547,7 +549,7 @@ export default function CountScreen() {
         <View style={styles.centeredContainer}>
           <ActivityIndicator color="#1B4332" size="large" />
           <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>
-            Loading inventory…
+            {t("count.loadingInventory")}
           </Text>
         </View>
       ) : error ? (
@@ -555,22 +557,22 @@ export default function CountScreen() {
           <Feather name="alert-circle" size={28} color="#EF4444" />
           <Text style={[styles.errorText, { color: "#EF4444" }]}>{error}</Text>
           <Pressable style={styles.retryBtn} onPress={refetch}>
-            <Text style={styles.retryBtnText}>Try Again</Text>
+            <Text style={styles.retryBtnText}>{t("common.tryAgain")}</Text>
           </Pressable>
         </View>
       ) : sections.length === 0 ? (
         <View style={styles.centeredContainer}>
           <Feather name="inbox" size={40} color={colors.mutedForeground} />
           <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-            No inventory items
+            {t("count.noItems")}
           </Text>
           <Text style={[styles.emptyBody, { color: colors.mutedForeground }]}>
             {hasSegment
-              ? `No items found in "${groupName}". Try a different segment.`
-              : "No inventory items have been set up for this session yet."}
+              ? t("count.noItemsHint", { name: groupName })
+              : t("count.noItemsHintGeneral")}
           </Text>
           <Pressable style={styles.goBackBtn} onPress={handleBack} testID="go-back-btn">
-            <Text style={styles.goBackBtnText}>Go Back</Text>
+            <Text style={styles.goBackBtnText}>{t("count.goBack")}</Text>
           </Pressable>
         </View>
       ) : (

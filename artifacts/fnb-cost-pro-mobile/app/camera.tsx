@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
 import { useColors } from "@/hooks/useColors";
@@ -22,6 +23,7 @@ import { useColors } from "@/hooks/useColors";
 const MAX_FRAMES = 5;
 
 export default function CameraScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { backendUrl, setLastResult, selectedSessionId, setSelectedSessionId, selectedItemId, setSelectedItemId, setSelectedItemName, selectedItemIsCatchWeight, setSelectedItemIsCatchWeight, scanCategoryId, scanLocationId } = useScan();
@@ -224,10 +226,10 @@ export default function CameraScreen() {
             <Feather name="camera-off" size={40} color={colors.mutedForeground} />
           </View>
           <Text style={[styles.permTitle, { color: colors.foreground }]}>
-            Camera unavailable on web
+            {t("camera.webUnavailable")}
           </Text>
           <Text style={[styles.permSubtitle, { color: colors.mutedForeground }]}>
-            Use the photo library to upload up to {MAX_FRAMES} inventory images
+            {t("camera.webSubtitle", { max: MAX_FRAMES })}
           </Text>
           <Pressable
             style={({ pressed }) => [
@@ -243,8 +245,8 @@ export default function CameraScreen() {
             <Feather name="image" size={18} color={colors.primaryForeground} />
             <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>
               {atMax
-                ? `${MAX_FRAMES}/${MAX_FRAMES} frames added`
-                : `Choose from Library (${frameCount}/${MAX_FRAMES})`}
+                ? t("camera.framesOf", { count: MAX_FRAMES, max: MAX_FRAMES })
+                : `${t("camera.chooseLibraryShort")} (${frameCount}/${MAX_FRAMES})`}
             </Text>
           </Pressable>
         </View>
@@ -269,7 +271,7 @@ export default function CameraScreen() {
                 <>
                   <Feather name="send" size={18} color="#fff" />
                   <Text style={styles.webScanBtnText}>
-                    Scan {frameCount} {frameCount === 1 ? "Frame" : "Frames"}
+                    {t("camera.scanFrames", { count: frameCount })}
                   </Text>
                 </>
               )}
@@ -296,10 +298,10 @@ export default function CameraScreen() {
             <Feather name="camera" size={40} color={colors.primary} />
           </View>
           <Text style={[styles.permTitle, { color: colors.foreground }]}>
-            Camera Access Required
+            {t("camera.permTitle")}
           </Text>
           <Text style={[styles.permSubtitle, { color: colors.mutedForeground }]}>
-            Allow camera access to scan inventory items with your device camera.
+            {t("camera.permSubtitle")}
           </Text>
           {permission.canAskAgain ? (
             <Pressable
@@ -311,13 +313,13 @@ export default function CameraScreen() {
             >
               <Feather name="camera" size={18} color={colors.primaryForeground} />
               <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>
-                Allow Camera Access
+                {t("camera.allowAccess")}
               </Text>
             </Pressable>
           ) : (
             <View style={[styles.deniedBox, { backgroundColor: colors.muted }]}>
               <Text style={[styles.deniedText, { color: colors.mutedForeground }]}>
-                Camera permission was denied. Enable it in your device Settings to continue.
+                {t("camera.permDenied")}
               </Text>
             </View>
           )}
@@ -327,7 +329,7 @@ export default function CameraScreen() {
             disabled={isUploading || atMax}
           >
             <Text style={[styles.libraryLinkText, { color: colors.primary }]}>
-              {atMax ? `${MAX_FRAMES}/${MAX_FRAMES} frames` : "Choose from Library instead"}
+              {atMax ? t("camera.framesOf", { count: MAX_FRAMES, max: MAX_FRAMES }) : t("camera.chooseLibrary")}
             </Text>
           </Pressable>
         </View>
@@ -348,7 +350,7 @@ export default function CameraScreen() {
             >
               <Feather name="send" size={18} color="#fff" />
               <Text style={styles.webScanBtnText}>
-                Scan {frameCount} {frameCount === 1 ? "Frame" : "Frames"}
+                {t("camera.scanFrames", { count: frameCount })}
               </Text>
             </Pressable>
           </View>
@@ -358,12 +360,12 @@ export default function CameraScreen() {
   }
 
   const scanHint = isCatchWeight
-    ? "Align thermal label within the guide"
+    ? t("camera.hintCatchWeight")
     : frameCount === 0
-    ? "Position inventory within the frame"
+    ? t("camera.hintPosition")
     : atMax
-    ? `${MAX_FRAMES}/${MAX_FRAMES} frames — tap Scan to analyse`
-    : `${frameCount}/${MAX_FRAMES} frames — tap to add another`;
+    ? t("camera.hintAtMax", { max: MAX_FRAMES })
+    : t("camera.hintAddAnother", { count: frameCount, max: MAX_FRAMES });
 
   return (
     <View style={styles.container}>
@@ -371,7 +373,7 @@ export default function CameraScreen() {
         <View style={styles.overlay}>
           {isCatchWeight ? (
             <View style={styles.catchWeightGuideWrap}>
-              <Text style={styles.catchWeightLabel}>⚖ Catch Weight</Text>
+              <Text style={styles.catchWeightLabel}>{t("camera.catchWeightLabel")}</Text>
               <View style={styles.catchWeightFrame}>
                 <View style={[styles.catchCorner, styles.cwTopLeft]} />
                 <View style={[styles.catchCorner, styles.cwTopRight]} />
@@ -386,7 +388,7 @@ export default function CameraScreen() {
                 <View style={styles.framePill}>
                   <Feather name="layers" size={12} color="#fff" />
                   <Text style={styles.framePillText}>
-                    {frameCount}/{MAX_FRAMES} frames
+                    {t("camera.framesOf", { count: frameCount, max: MAX_FRAMES })}
                   </Text>
                 </View>
               )}
@@ -406,10 +408,12 @@ export default function CameraScreen() {
             <View style={styles.uploadingCard}>
               <ActivityIndicator size="large" color="#1B4332" />
               <Text style={styles.uploadingTitle}>
-                {isCatchWeight ? "Reading label weight…" : `Analysing ${frameCount} ${frameCount === 1 ? "frame" : "frames"}…`}
+                {isCatchWeight
+                  ? t("camera.readingLabel")
+                  : t("camera.analysingFrames", { count: frameCount })}
               </Text>
               <Text style={styles.uploadingSubtitle}>
-                GPT-4o is processing your images
+                {t("camera.processingImages")}
               </Text>
             </View>
           </View>
@@ -451,7 +455,7 @@ export default function CameraScreen() {
               testID="library-button"
             >
               <Feather name="image" size={22} color="white" />
-              <Text style={styles.sideBtnLabel}>Library</Text>
+              <Text style={styles.sideBtnLabel}>{t("camera.library")}</Text>
             </Pressable>
           )}
 
@@ -487,7 +491,7 @@ export default function CameraScreen() {
             >
               <Feather name="send" size={22} color="#D97706" />
               <Text style={[styles.sideBtnLabel, { color: "#D97706" }]}>
-                Scan ({frameCount})
+                {t("camera.scan")} ({frameCount})
               </Text>
             </Pressable>
           ) : (

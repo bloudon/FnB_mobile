@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useDashboard, type RecentSession } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
@@ -32,14 +33,6 @@ function initials(name?: string | null, email?: string | null): string {
   }
   if (email?.trim()) return email[0].toUpperCase();
   return "?";
-}
-
-function greeting(name?: string | null): string {
-  const hour = new Date().getHours();
-  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-  const raw = name?.trim().split(/\s+/)[0];
-  if (!raw) return `Good ${part}`;
-  return `Good ${part}, ${toProperCase(raw)}`;
 }
 
 function formatSessionName(name: string): string {
@@ -92,6 +85,7 @@ function SkeletonLine({
 }
 
 export default function HomeScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -102,7 +96,6 @@ export default function HomeScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  // Reset pager index when sessions change
   useEffect(() => {
     setCurrentSessionIdx(0);
   }, [dashboard?.activeSessionCount]);
@@ -162,9 +155,19 @@ export default function HomeScreen() {
     setCurrentSessionIdx((i) => Math.min(sessions.length - 1, i + 1));
   };
 
+  function greetingText(name?: string | null): string {
+    const hour = new Date().getHours();
+    const key =
+      hour < 12 ? "home.greeting_morning"
+      : hour < 17 ? "home.greeting_afternoon"
+      : "home.greeting_evening";
+    const raw = name?.trim().split(/\s+/)[0];
+    if (!raw) return t(key);
+    return `${t(key)}, ${toProperCase(raw)}`;
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      {/* Dark top header */}
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
         <View style={styles.headerRow}>
           <Image source={logo} style={styles.logo} resizeMode="contain" />
@@ -188,10 +191,9 @@ export default function HomeScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
       >
-        {/* ── Greeting area ── */}
         <View style={styles.greetingArea}>
           <Text style={[styles.greetingText, { color: colors.foreground }]}>
-            {greeting(userName)} 👋
+            {greetingText(userName)} 👋
           </Text>
           {dashLoading ? (
             <SkeletonLine width="55%" height={15} style={{ marginTop: 6 }} />
@@ -202,7 +204,6 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        {/* ── Start New Inventory ── */}
         <Pressable
           style={({ pressed }) => [
             styles.actionCardGreen,
@@ -215,28 +216,26 @@ export default function HomeScreen() {
             <Text style={styles.actionIconText}>📋</Text>
           </View>
           <View style={styles.actionContent}>
-            <Text style={[styles.actionTitle, { color: "#14532D" }]}>Start New Inventory</Text>
+            <Text style={[styles.actionTitle, { color: "#14532D" }]}>{t("home.startNew")}</Text>
             <Text style={[styles.actionSubtitle, { color: "#166534" }]}>
-              Begin a fresh inventory count
+              {t("home.startNewSubtitle")}
             </Text>
           </View>
           <Feather name="chevron-right" size={20} color="#14532D" />
         </Pressable>
 
-        {/* ── Active Sessions section ── */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Active Sessions
+            {t("home.activeSessions")}
             {!dashLoading && activeSessionCount > 0 ? ` (${activeSessionCount})` : ""}
           </Text>
           {!dashLoading && activeSessionCount > 0 && (
             <Pressable onPress={handleViewAll} hitSlop={8}>
-              <Text style={[styles.viewAllLink, { color: colors.primary }]}>View All</Text>
+              <Text style={[styles.viewAllLink, { color: colors.primary }]}>{t("home.viewAll")}</Text>
             </Pressable>
           )}
         </View>
 
-        {/* Loading skeleton */}
         {dashLoading ? (
           <View style={[styles.sessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.sessionCardHeader}>
@@ -250,44 +249,38 @@ export default function HomeScreen() {
           </View>
 
         ) : activeSessionCount === 0 ? (
-          /* Empty state */
           <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-              No active sessions
+              {t("home.noSessions")}
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
-              Tap "Start New Inventory" to begin a count.
+              {t("home.noSessionsHint")}
             </Text>
           </View>
 
         ) : currentSession ? (
-          /* Session paging card */
           <View style={[styles.sessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {/* Header row: date + power badge */}
             <View style={styles.sessionCardHeader}>
               <Text style={[styles.sessionCardDate, { color: colors.foreground }]} numberOfLines={1}>
                 {formatSessionName(currentSession.name)}
               </Text>
               {currentSession.isPowerSession && (
                 <View style={styles.powerBadge}>
-                  <Text style={styles.powerBadgeText}>★ Power</Text>
+                  <Text style={styles.powerBadgeText}>{t("home.powerSession")}</Text>
                 </View>
               )}
             </View>
 
-            {/* Subtitle line */}
             <Text style={[styles.sessionCardSubtitle, { color: colors.mutedForeground }]}>
-              {locationName ?? businessName ?? "Store"}
+              {locationName ?? businessName ?? t("home.store")}
               {" · "}
-              {currentSession.totalItems} item{currentSession.totalItems === 1 ? "" : "s"}
+              {currentSession.totalItems} {currentSession.totalItems === 1 ? t("common.item") : t("common.items")}
               {" · "}
               ${formatMoney(currentSession.totalValue)}
             </Text>
 
-            {/* Divider */}
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-            {/* Location rows */}
             {currentSession.locations.length > 0 ? (
               currentSession.locations.map((loc) => {
                 const pct = loc.itemCount > 0
@@ -315,7 +308,7 @@ export default function HomeScreen() {
                       </View>
                       <View style={styles.locationRowBottom}>
                         <Text style={[styles.locationCounted, { color: colors.mutedForeground }]}>
-                          {loc.countedItems} / {loc.itemCount} counted
+                          {loc.countedItems} / {loc.itemCount} {t("home.counted")}
                         </Text>
                       </View>
                       <View style={[styles.locationProgressTrack, { backgroundColor: colors.border }]}>
@@ -336,11 +329,10 @@ export default function HomeScreen() {
               })
             ) : (
               <Text style={[styles.locationNoData, { color: colors.mutedForeground }]}>
-                No location data yet
+                {t("home.noLocationData")}
               </Text>
             )}
 
-            {/* Footer row: Resume button + dot pager */}
             <View style={styles.sessionCardFooter}>
               <Pressable
                 style={({ pressed }) => [
@@ -350,7 +342,7 @@ export default function HomeScreen() {
                 onPress={() => handleResumeSession(currentSession.id)}
                 testID="resume-session-button"
               >
-                <Text style={styles.resumeBtnText}>Resume</Text>
+                <Text style={styles.resumeBtnText}>{t("home.resume")}</Text>
                 <Feather name="arrow-right" size={14} color="#fff" />
               </Pressable>
 
@@ -500,7 +492,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
-  // Session paging card
   sessionCard: {
     borderRadius: 14,
     borderWidth: 1,
@@ -545,7 +536,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
-  // Location rows
   locationRow: {
     paddingVertical: 7,
   },
@@ -599,7 +589,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
 
-  // Footer: Resume + pager
   sessionCardFooter: {
     flexDirection: "row",
     alignItems: "center",
@@ -637,7 +626,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
 
-  // Empty state
   emptyCard: {
     borderRadius: 14,
     borderWidth: 1,

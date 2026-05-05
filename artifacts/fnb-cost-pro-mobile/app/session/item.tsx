@@ -12,11 +12,13 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useUpdateItemCount } from "@/hooks/useUpdateItemCount";
 import { useScan } from "@/context/ScanContext";
 
 export default function ItemDetailScreen() {
+  const { t } = useTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const {
@@ -155,7 +157,7 @@ export default function ItemDetailScreen() {
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle} numberOfLines={2}>
-              {itemName ?? "Item"}
+              {itemName ?? t("common.item")}
             </Text>
             {sessionName ? (
               <Text style={styles.headerSub} numberOfLines={1}>
@@ -178,7 +180,7 @@ export default function ItemDetailScreen() {
         <View style={styles.metaRow}>
           {isCatchWeight ? (
             <View style={[styles.metaBadge, { backgroundColor: "#FEF3C7", borderColor: "#FCD34D" }]}>
-              <Text style={[styles.metaBadgeText, { color: "#92400E" }]}>⚖ Catch Weight</Text>
+              <Text style={[styles.metaBadgeText, { color: "#92400E" }]}>{t("item.catchWeight")}</Text>
             </View>
           ) : null}
           {unit ? (
@@ -204,7 +206,7 @@ export default function ItemDetailScreen() {
         {hasExpected && (
           <View style={[styles.expectedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.expectedLabel, { color: colors.mutedForeground }]}>
-              Expected count
+              {t("item.expectedCount")}
             </Text>
             <Text style={[styles.expectedValue, { color: colors.foreground }]}>
               {expectedCountNum}{unit ? ` ${unit}` : ""}
@@ -223,10 +225,10 @@ export default function ItemDetailScreen() {
               <Text style={[styles.cwHeaderEmoji]}>⚖</Text>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.countCardLabel, { color: "#92400E" }]}>
-                  Net Weight {unit ? `(${unit})` : "(lb)"}
+                  {t("item.netWeight")} {unit ? `(${unit})` : "(lb)"}
                 </Text>
                 <Text style={styles.cwInstruction}>
-                  Place case on scale. Enter net weight from the label.
+                  {t("item.placeOnScale")}
                 </Text>
               </View>
             </View>
@@ -266,7 +268,7 @@ export default function ItemDetailScreen() {
             ]}
           >
             <Text style={[styles.countCardLabel, { color: colors.mutedForeground }]}>
-              Current count
+              {t("item.currentCount")}
             </Text>
 
             <View style={styles.countRow}>
@@ -338,7 +340,7 @@ export default function ItemDetailScreen() {
           testID="done-btn"
         >
           <Feather name="check" size={20} color="#fff" />
-          <Text style={styles.doneBtnText}>Save & Back</Text>
+          <Text style={styles.doneBtnText}>{t("item.saveBack")}</Text>
         </Pressable>
 
         <Pressable
@@ -351,7 +353,7 @@ export default function ItemDetailScreen() {
         >
           <Feather name="camera" size={18} color="#D97706" />
           <Text style={[styles.scanBtnText, { color: "#D97706" }]}>
-            Scan this item with AI
+            {t("item.scanWithAI")}
           </Text>
         </Pressable>
       </ScrollView>
@@ -459,6 +461,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 20,
   },
+  countCardLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+    textAlign: "center",
+  },
   cwHeader: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -478,21 +486,16 @@ const styles = StyleSheet.create({
   },
   cwInput: {
     width: "100%",
-    height: 88,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 2,
-    fontSize: 44,
-    fontFamily: "Inter_700Bold",
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    fontSize: 36,
     fontWeight: "700",
+    fontFamily: "Inter_700Bold",
     textAlign: "center",
-    paddingHorizontal: 8,
   },
-  countCardLabel: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
+
   countRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -501,26 +504,25 @@ const styles = StyleSheet.create({
   controlBtn: {
     width: 56,
     height: 56,
-    borderRadius: 14,
+    borderRadius: 28,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
   },
   countInput: {
-    width: 100,
-    height: 72,
-    borderRadius: 14,
+    width: 120,
+    borderRadius: 12,
     borderWidth: 2,
-    fontSize: 36,
-    fontFamily: "Inter_700Bold",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    fontSize: 32,
     fontWeight: "700",
+    fontFamily: "Inter_700Bold",
     textAlign: "center",
-    paddingHorizontal: 4,
   },
   unitHint: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
-    marginTop: -8,
   },
 
   doneBtn: {
@@ -528,8 +530,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    borderRadius: 14,
     paddingVertical: 16,
+    borderRadius: 14,
   },
   doneBtnText: {
     fontSize: 16,
@@ -543,14 +545,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "#D97706",
     paddingVertical: 14,
   },
   scanBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+    fontSize: 15,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
   },
 });

@@ -17,6 +17,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useBackgroundImages } from "@/hooks/useBackgroundImages";
 
@@ -27,6 +28,7 @@ const CYCLE_MS = 6000;
 const FADE_MS = 1500;
 
 export default function LoginScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
   const { images } = useBackgroundImages();
@@ -75,11 +77,11 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError("Please enter your email address.");
+      setError(t("login.errorEmail"));
       return;
     }
     if (!password) {
-      setError("Please enter your password.");
+      setError(t("login.errorPassword"));
       return;
     }
     setError(null);
@@ -87,7 +89,7 @@ export default function LoginScreen() {
     try {
       await login(trimmedEmail, password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed. Please try again.");
+      setError(err instanceof Error ? err.message : t("login.errorFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -131,10 +133,8 @@ export default function LoginScreen() {
         <View style={[styles.hero, { paddingTop: topPad + 20 }]}>
           <Image source={logo} style={styles.logo} resizeMode="contain" />
           <View style={styles.heroTextWrap}>
-            <Text style={styles.heroTitle}>{"Smart Inventory\nStarts Here"}</Text>
-            <Text style={styles.heroSubtitle}>
-              Track, count, and optimize in real time
-            </Text>
+            <Text style={styles.heroTitle}>{t("login.heroTitle")}</Text>
+            <Text style={styles.heroSubtitle}>{t("login.heroSubtitle")}</Text>
           </View>
         </View>
 
@@ -156,18 +156,18 @@ export default function LoginScreen() {
           bounces={false}
           scrollEnabled={false}
         >
-          <Text style={styles.cardTitle}>Sign In</Text>
+          <Text style={styles.cardTitle}>{t("login.cardTitle")}</Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{t("login.emailLabel")}</Text>
             <TextInput
               style={styles.input}
               value={email}
-              onChangeText={(t) => {
-                setEmail(t);
+              onChangeText={(text) => {
+                setEmail(text);
                 if (error) setError(null);
               }}
-              placeholder="you@example.com"
+              placeholder={t("login.emailPlaceholder")}
               placeholderTextColor="#94A3B8"
               autoCapitalize="none"
               autoCorrect={false}
@@ -179,13 +179,13 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Password</Text>
+            <Text style={styles.label}>{t("login.passwordLabel")}</Text>
             <View style={styles.passwordWrap}>
               <TextInput
                 style={[styles.input, styles.passwordInput]}
                 value={password}
-                onChangeText={(t) => {
-                  setPassword(t);
+                onChangeText={(text) => {
+                  setPassword(text);
                   if (error) setError(null);
                 }}
                 placeholder="••••••••"
@@ -231,7 +231,7 @@ export default function LoginScreen() {
             {isLoading ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <Text style={styles.loginBtnText}>Sign In</Text>
+              <Text style={styles.loginBtnText}>{t("login.loginButton")}</Text>
             )}
           </Pressable>
 
@@ -240,7 +240,7 @@ export default function LoginScreen() {
             onPress={() => Linking.openURL(FORGOT_PASSWORD_URL)}
             testID="forgot-password-button"
           >
-            <Text style={styles.forgotText}>Forgot password?</Text>
+            <Text style={styles.forgotText}>{t("login.forgotPassword")}</Text>
           </Pressable>
         </ScrollView>
         </LinearGradient>
