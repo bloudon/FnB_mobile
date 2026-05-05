@@ -205,8 +205,8 @@ export default function SessionDetailScreen() {
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                       router.push({
-                        pathname: "/session/count/[id]",
-                        params: { id: id ?? "", sessionName: data?.name ?? "" },
+                        pathname: "/session/count-web",
+                        params: { sessionId: id ?? "", sessionName: data?.name ?? "" },
                       });
                     }}
                   >
@@ -238,8 +238,8 @@ export default function SessionDetailScreen() {
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                       router.push({
-                        pathname: "/session/count/[id]",
-                        params: { id: id ?? "", sessionName: data?.name ?? "" },
+                        pathname: "/session/count-web",
+                        params: { sessionId: id ?? "", sessionName: data?.name ?? "" },
                       });
                     }}
                   >

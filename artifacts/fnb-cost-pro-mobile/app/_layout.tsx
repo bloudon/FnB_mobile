@@ -90,6 +90,10 @@ function RootLayoutNav() {
           options={{ headerShown: false }}
         />
         <Stack.Screen
+          name="session/count-web"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
           name="inventory-web"
           options={{
             title: "Inventory",
