@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WebView, { WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
 
-const DASHBOARD_URL = "https://app.fnbcostpro.com/dashboard/mobile?embedded=true";
+const DASHBOARD_URL = "https://app.fnbcostpro.com/inventory-sessions?embedded=true";
 
 const INJECTED_SCRIPT = `(function(){
   var tok=new URLSearchParams(window.location.search).get('mobileToken');
@@ -93,7 +93,7 @@ export default function HomeScreen() {
     return (
       <View style={[styles.centered, { paddingBottom: bottomPad }]}>
         <ActivityIndicator size="large" color="#1B4332" />
-        <Text style={styles.loadingText}>Opening dashboard…</Text>
+        <Text style={styles.loadingText}>Opening inventory…</Text>
       </View>
     );
   }
