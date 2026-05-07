@@ -1,645 +1,258 @@
 import { Feather } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import {
-  Animated,
-  Image,
+  ActivityIndicator,
+  BackHandler,
   Platform,
   Pressable,
-  RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTranslation } from "react-i18next";
+import WebView, { WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
-import { useDashboard, type RecentSession } from "@/hooks/useDashboard";
-import { useColors } from "@/hooks/useColors";
 
-const logo = require("../../assets/images/fnb-logo.png");
+const DASHBOARD_URL = "https://app.fnbcostpro.com/dashboard/mobile?embedded=true";
 
-function toProperCase(str: string): string {
-  return str.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function initials(name?: string | null, email?: string | null): string {
-  if (name?.trim()) {
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    return parts[0][0].toUpperCase();
+const INJECTED_SCRIPT = `(function(){
+  var tok=new URLSearchParams(window.location.search).get('mobileToken');
+  if(tok){
+    var oF=window.fetch;
+    window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
+    var oO=XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open=function(){this._mt=tok;return oO.apply(this,arguments);};
+    var oS=XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
   }
-  if (email?.trim()) return email[0].toUpperCase();
-  return "?";
-}
-
-function formatSessionName(name: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(name)) {
-    const [year, month, day] = name.split("-").map(Number);
-    const d = new Date(year, month - 1, day);
-    const monthStr = d.toLocaleString("default", { month: "long" });
-    const suffix =
-      day === 1 || day === 21 || day === 31 ? "st"
-      : day === 2 || day === 22 ? "nd"
-      : day === 3 || day === 23 ? "rd"
-      : "th";
-    return `${monthStr} ${day}${suffix}, ${year}`;
-  }
-  return name;
-}
-
-function formatMoney(value: number): string {
-  return value.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
-function SkeletonLine({
-  width,
-  height = 14,
-  style,
-}: {
-  width: number | `${number}%`;
-  height?: number;
-  style?: object;
-}) {
-  const anim = useRef(new Animated.Value(0.4)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(anim, { toValue: 0.4, duration: 700, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [anim]);
-  return (
-    <Animated.View
-      style={[{ width, height, borderRadius: 6, backgroundColor: "#E5E7EB", opacity: anim }, style]}
-    />
-  );
-}
+})();true;`;
 
 export default function HomeScreen() {
-  const { t } = useTranslation();
-  const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
-  const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useDashboard();
-  const [refreshing, setRefreshing] = useState(false);
-  const [currentSessionIdx, setCurrentSessionIdx] = useState(0);
+  const { getToken } = useAuth();
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const webViewRef = useRef<WebView>(null);
+  const canGoBackRef = useRef(false);
+
+  const [mobileToken, setMobileToken] = useState<string | null>(null);
+  const [tokenLoading, setTokenLoading] = useState(true);
+  const [tokenError, setTokenError] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState(false);
+  const initialLoadDone = useRef(false);
+
+  const loadToken = useCallback(async () => {
+    setTokenLoading(true);
+    setTokenError(false);
+    setMobileToken(null);
+    setPageError(false);
+    setPageLoading(true);
+    initialLoadDone.current = false;
+    try {
+      const tok = await getToken();
+      if (!tok) { setTokenError(true); return; }
+      setMobileToken(tok);
+    } catch {
+      setTokenError(true);
+    } finally {
+      setTokenLoading(false);
+    }
+  }, [getToken]);
+
+  useFocusEffect(
+    useCallback(() => { loadToken(); }, [loadToken])
+  );
+
+  const handleBackPress = useCallback(() => {
+    if (canGoBackRef.current && webViewRef.current) {
+      webViewRef.current.goBack();
+      return true;
+    }
+    return false;
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", handleBackPress);
+      return () => sub.remove();
+    }, [handleBackPress])
+  );
+
+  const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
+    canGoBackRef.current = navState.canGoBack;
+  }, []);
+
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  useEffect(() => {
-    setCurrentSessionIdx(0);
-  }, [dashboard?.activeSessionCount]);
+  const webViewUri = mobileToken
+    ? `${DASHBOARD_URL}&mobileToken=${encodeURIComponent(mobileToken)}`
+    : null;
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refetchDash();
-    setRefreshing(false);
-  };
-
-  const handleSettings = () => router.push("/settings");
-
-  const handleStartNewInventory = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push({ pathname: "/inventory-web", params: { targetPath: "new-count" } });
-  };
-
-  const handleResumeSession = (sessionId: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push({ pathname: "/inventory-web", params: { targetPath: `count/${sessionId}` } });
-  };
-
-  const handleViewAll = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push("/inventory-web");
-  };
-
-  const handleOpenLocation = (sessionId: string, locationId: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push({
-      pathname: "/inventory-web",
-      params: { targetPath: `count/${sessionId}`, locationId },
-    });
-  };
-
-  const userName = dashboard?.userName ?? user?.name;
-  const businessName = dashboard?.businessName ?? null;
-  const locationName = dashboard?.locationName ?? null;
-  const activeSessionCount = dashboard?.activeSessionCount ?? 0;
-  const sessions: RecentSession[] = dashboard?.recentSessions ?? [];
-
-  const locationLine =
-    businessName && locationName
-      ? `${businessName} · ${locationName}`
-      : businessName
-      ? businessName
-      : null;
-
-  const currentSession = sessions[currentSessionIdx] ?? null;
-
-  const goToPrev = () => {
-    Haptics.selectionAsync();
-    setCurrentSessionIdx((i) => Math.max(0, i - 1));
-  };
-  const goToNext = () => {
-    Haptics.selectionAsync();
-    setCurrentSessionIdx((i) => Math.min(sessions.length - 1, i + 1));
-  };
-
-  function greetingText(name?: string | null): string {
-    const hour = new Date().getHours();
-    const key =
-      hour < 12 ? "home.greeting_morning"
-      : hour < 17 ? "home.greeting_afternoon"
-      : "home.greeting_evening";
-    const raw = name?.trim().split(/\s+/)[0];
-    if (!raw) return t(key);
-    return `${t(key)}, ${toProperCase(raw)}`;
+  if (tokenLoading) {
+    return (
+      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
+        <ActivityIndicator size="large" color="#1B4332" />
+        <Text style={styles.loadingText}>Opening dashboard…</Text>
+      </View>
+    );
   }
 
-  return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 8 }]}>
-        <View style={styles.headerRow}>
-          <Image source={logo} style={styles.logo} resizeMode="contain" />
+  if (tokenError) {
+    return (
+      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
+        <View style={styles.errorCard}>
+          <Feather name="wifi-off" size={36} color="#DC2626" />
+          <Text style={styles.errorTitle}>Could not connect</Text>
+          <Text style={styles.errorDesc}>
+            Your session could not be loaded. Please try again.
+          </Text>
           <Pressable
-            style={styles.avatarBtn}
-            onPress={handleSettings}
-            testID="settings-button"
+            style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
+            onPress={loadToken}
+            testID="token-retry-btn"
           >
-            <Text style={styles.avatarText}>
-              {initials(dashboard?.userName ?? user?.name, user?.email)}
-            </Text>
+            <Feather name="refresh-cw" size={16} color="#fff" />
+            <Text style={styles.retryBtnText}>Retry</Text>
           </Pressable>
         </View>
       </View>
+    );
+  }
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 32 }]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
-        }
-      >
-        <View style={styles.greetingArea}>
-          <Text style={[styles.greetingText, { color: colors.foreground }]}>
-            {greetingText(userName)} 👋
-          </Text>
-          {dashLoading ? (
-            <SkeletonLine width="55%" height={15} style={{ marginTop: 6 }} />
-          ) : locationLine ? (
-            <Text style={[styles.greetingSubtitle, { color: colors.mutedForeground }]}>
-              {locationLine}
-            </Text>
-          ) : null}
+  return (
+    <View style={[styles.root, { paddingBottom: bottomPad }]}>
+      {webViewUri && (
+        <WebView
+          ref={webViewRef}
+          source={{ uri: webViewUri }}
+          injectedJavaScriptBeforeContentLoaded={INJECTED_SCRIPT}
+          onLoadStart={() => {
+            if (!initialLoadDone.current) { setPageLoading(true); setPageError(false); }
+          }}
+          onLoadEnd={() => {
+            if (!initialLoadDone.current) { initialLoadDone.current = true; setPageLoading(false); }
+          }}
+          onError={() => {
+            if (!initialLoadDone.current) {
+              initialLoadDone.current = true;
+              setPageLoading(false);
+              setPageError(true);
+            }
+          }}
+          onHttpError={(e) => {
+            if (!initialLoadDone.current && e.nativeEvent.statusCode >= 400) {
+              initialLoadDone.current = true;
+              setPageLoading(false);
+              setPageError(true);
+            }
+          }}
+          onNavigationStateChange={handleNavigationStateChange}
+          style={styles.webview}
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          allowsBackForwardNavigationGestures
+        />
+      )}
+
+      {pageLoading && !pageError && (
+        <View style={styles.loadingOverlay} pointerEvents="none">
+          <ActivityIndicator size="large" color="#1B4332" />
         </View>
+      )}
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.actionCardGreen,
-            { opacity: pressed ? 0.85 : 1 },
-          ]}
-          onPress={handleStartNewInventory}
-          testID="start-inventory-button"
-        >
-          <View style={styles.actionIconWrapGreen}>
-            <Text style={styles.actionIconText}>📋</Text>
-          </View>
-          <View style={styles.actionContent}>
-            <Text style={[styles.actionTitle, { color: "#14532D" }]}>{t("home.startNew")}</Text>
-            <Text style={[styles.actionSubtitle, { color: "#166534" }]}>
-              {t("home.startNewSubtitle")}
+      {pageError && (
+        <View style={styles.errorOverlay}>
+          <View style={styles.errorCard}>
+            <Feather name="alert-circle" size={36} color="#DC2626" />
+            <Text style={styles.errorTitle}>Page failed to load</Text>
+            <Text style={styles.errorDesc}>
+              The dashboard could not be loaded. Tap to try again.
             </Text>
-          </View>
-          <Feather name="chevron-right" size={20} color="#14532D" />
-        </Pressable>
-
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            {t("home.activeSessions")}
-            {!dashLoading && activeSessionCount > 0 ? ` (${activeSessionCount})` : ""}
-          </Text>
-          {!dashLoading && activeSessionCount > 0 && (
-            <Pressable onPress={handleViewAll} hitSlop={8}>
-              <Text style={[styles.viewAllLink, { color: colors.primary }]}>{t("home.viewAll")}</Text>
+            <Pressable
+              style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
+              onPress={loadToken}
+              testID="webview-retry-btn"
+            >
+              <Feather name="refresh-cw" size={16} color="#fff" />
+              <Text style={styles.retryBtnText}>Retry</Text>
             </Pressable>
-          )}
+          </View>
         </View>
-
-        {dashLoading ? (
-          <View style={[styles.sessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.sessionCardHeader}>
-              <SkeletonLine width="45%" height={16} />
-            </View>
-            <SkeletonLine width="70%" height={13} style={{ marginTop: 6 }} />
-            <View style={[styles.divider, { backgroundColor: colors.border, marginVertical: 14 }]} />
-            <SkeletonLine width="100%" height={13} style={{ marginBottom: 8 }} />
-            <SkeletonLine width="100%" height={13} style={{ marginBottom: 8 }} />
-            <SkeletonLine width="75%" height={13} />
-          </View>
-
-        ) : activeSessionCount === 0 ? (
-          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-              {t("home.noSessions")}
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
-              {t("home.noSessionsHint")}
-            </Text>
-          </View>
-
-        ) : currentSession ? (
-          <View style={[styles.sessionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.sessionCardHeader}>
-              <Text style={[styles.sessionCardDate, { color: colors.foreground }]} numberOfLines={1}>
-                {formatSessionName(currentSession.name)}
-              </Text>
-              {currentSession.isPowerSession && (
-                <View style={styles.powerBadge}>
-                  <Text style={styles.powerBadgeText}>{t("home.powerSession")}</Text>
-                </View>
-              )}
-            </View>
-
-            <Text style={[styles.sessionCardSubtitle, { color: colors.mutedForeground }]}>
-              {locationName ?? businessName ?? t("home.store")}
-              {" · "}
-              {currentSession.totalItems} {currentSession.totalItems === 1 ? t("common.item") : t("common.items")}
-              {" · "}
-              ${formatMoney(currentSession.totalValue)}
-            </Text>
-
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-            {currentSession.locations.length > 0 ? (
-              currentSession.locations.map((loc) => {
-                const pct = loc.itemCount > 0
-                  ? Math.min(1, loc.countedItems / loc.itemCount)
-                  : 0;
-                const done = loc.itemCount > 0 && loc.countedItems >= loc.itemCount;
-                return (
-                  <Pressable
-                    key={loc.id}
-                    style={({ pressed }) => [styles.locationRow, pressed && { opacity: 0.6 }]}
-                    onPress={() => handleOpenLocation(currentSession.id, loc.id)}
-                    hitSlop={4}
-                  >
-                    <View style={styles.locationRowMain}>
-                      <View style={styles.locationRowTop}>
-                        <Text
-                          style={[styles.locationName, styles.locationNameLink]}
-                          numberOfLines={1}
-                        >
-                          {loc.name}
-                        </Text>
-                        <Text style={[styles.locationValue, { color: colors.foreground }]}>
-                          ${formatMoney(loc.value)}
-                        </Text>
-                      </View>
-                      <View style={styles.locationRowBottom}>
-                        <Text style={[styles.locationCounted, { color: colors.mutedForeground }]}>
-                          {loc.countedItems} / {loc.itemCount} {t("home.counted")}
-                        </Text>
-                      </View>
-                      <View style={[styles.locationProgressTrack, { backgroundColor: colors.border }]}>
-                        <View
-                          style={[
-                            styles.locationProgressFill,
-                            {
-                              flex: pct,
-                              backgroundColor: done ? colors.primary : "#D97706",
-                            },
-                          ]}
-                        />
-                        <View style={{ flex: 1 - pct }} />
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })
-            ) : (
-              <Text style={[styles.locationNoData, { color: colors.mutedForeground }]}>
-                {t("home.noLocationData")}
-              </Text>
-            )}
-
-            <View style={styles.sessionCardFooter}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.resumeBtn,
-                  { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
-                ]}
-                onPress={() => handleResumeSession(currentSession.id)}
-                testID="resume-session-button"
-              >
-                <Text style={styles.resumeBtnText}>{t("home.resume")}</Text>
-                <Feather name="arrow-right" size={14} color="#fff" />
-              </Pressable>
-
-              {sessions.length > 1 && (
-                <View style={styles.pagerRow}>
-                  <Pressable
-                    onPress={goToPrev}
-                    disabled={currentSessionIdx === 0}
-                    hitSlop={10}
-                    style={{ opacity: currentSessionIdx === 0 ? 0.3 : 1 }}
-                  >
-                    <Feather name="chevron-left" size={18} color={colors.mutedForeground} />
-                  </Pressable>
-                  <View style={styles.dotRow}>
-                    {sessions.map((_, i) => (
-                      <View
-                        key={i}
-                        style={[
-                          styles.dot,
-                          {
-                            backgroundColor:
-                              i === currentSessionIdx ? colors.primary : colors.border,
-                          },
-                        ]}
-                      />
-                    ))}
-                  </View>
-                  <Pressable
-                    onPress={goToNext}
-                    disabled={currentSessionIdx === sessions.length - 1}
-                    hitSlop={10}
-                    style={{ opacity: currentSessionIdx === sessions.length - 1 ? 0.3 : 1 }}
-                  >
-                    <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          </View>
-        ) : null}
-      </ScrollView>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  header: {
-    backgroundColor: "#0A0A0A",
-    paddingHorizontal: 16,
-    paddingBottom: 16,
+  root: {
+    flex: 1,
+    backgroundColor: "#fff",
   },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  logo: { width: 160, height: 52 },
-  avatarBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#1B4332",
+  centered: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.25)",
+    padding: 32,
+    backgroundColor: "#fff",
   },
-  avatarText: {
-    fontSize: 15,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#fff",
-    letterSpacing: 0.5,
+  webview: {
+    flex: 1,
   },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, gap: 12 },
-
-  greetingArea: {
-    paddingVertical: 4,
-    gap: 4,
-  },
-  greetingText: {
-    fontSize: 22,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    lineHeight: 30,
-  },
-  greetingSubtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    marginTop: 2,
-  },
-
-  actionCardGreen: {
-    backgroundColor: "#DCFCE7",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#BBF7D0",
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  actionIconWrapGreen: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: "#86EFAC",
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
   },
-  actionIconText: {
-    fontSize: 22,
-    color: "#14532D",
-    fontWeight: "700",
-  },
-  actionContent: {
-    flex: 1,
-    gap: 3,
-  },
-  actionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-  },
-  actionSubtitle: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-  },
-
-  sectionHeaderRow: {
-    flexDirection: "row",
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#fff",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 4,
-    marginBottom: 2,
+    justifyContent: "center",
+    padding: 32,
   },
-  sectionTitle: {
+  loadingText: {
+    marginTop: 16,
     fontSize: 15,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-  },
-  viewAllLink: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-    fontWeight: "600",
-  },
-
-  sessionCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    gap: 0,
-  },
-  sessionCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  sessionCardDate: {
-    fontSize: 16,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    flex: 1,
-    marginRight: 8,
-  },
-  powerBadge: {
-    backgroundColor: "#FEF3C7",
-    borderWidth: 1,
-    borderColor: "#FCD34D",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  powerBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#92400E",
-  },
-  sessionCardSubtitle: {
-    fontSize: 13,
     fontFamily: "Inter_400Regular",
-    marginBottom: 12,
-    lineHeight: 19,
+    color: "#6B7280",
+    textAlign: "center",
   },
-  divider: {
-    height: 1,
-    marginBottom: 12,
-  },
-
-  locationRow: {
-    paddingVertical: 7,
-  },
-  locationRowMain: {
-    gap: 3,
-  },
-  locationRowTop: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 8,
-  },
-  locationRowBottom: {
-    flexDirection: "row",
+  errorCard: {
     alignItems: "center",
+    gap: 12,
+    maxWidth: 320,
   },
-  locationName: {
-    flex: 1,
+  errorTitle: {
+    fontSize: 17,
+    fontFamily: "Inter_600SemiBold",
+    color: "#111827",
+    textAlign: "center",
+  },
+  errorDesc: {
     fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    fontWeight: "500",
+    fontFamily: "Inter_400Regular",
+    color: "#6B7280",
+    textAlign: "center",
     lineHeight: 20,
   },
-  locationNameLink: {
-    color: "#1B4332",
-    textDecorationLine: "underline",
-  },
-  locationValue: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-    fontWeight: "600",
-    flexShrink: 0,
-  },
-  locationCounted: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 17,
-  },
-  locationProgressTrack: {
-    height: 3,
-    borderRadius: 2,
-    flexDirection: "row",
-    overflow: "hidden",
-    marginTop: 4,
-  },
-  locationProgressFill: {
-    borderRadius: 2,
-  },
-  locationNoData: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    paddingVertical: 8,
-  },
-
-  sessionCardFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 14,
-    gap: 12,
-  },
-  resumeBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  resumeBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-    color: "#fff",
-  },
-  pagerRow: {
+  retryBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    backgroundColor: "#1B4332",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    marginTop: 4,
   },
-  dotRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-
-  emptyCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 20,
-    gap: 6,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: "600",
+  retryBtnText: {
+    fontSize: 14,
     fontFamily: "Inter_600SemiBold",
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 19,
+    color: "#fff",
   },
 });
