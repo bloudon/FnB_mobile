@@ -67,9 +67,8 @@ export default function HomeScreen() {
   const handleBackPress = useCallback(() => {
     if (canGoBackRef.current && webViewRef.current) {
       webViewRef.current.goBack();
-      return true;
     }
-    return false;
+    return true;
   }, []);
 
   useFocusEffect(
