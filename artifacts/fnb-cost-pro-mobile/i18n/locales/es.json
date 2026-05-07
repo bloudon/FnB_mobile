@@ -23,22 +23,6 @@
     "errorPassword": "Por favor ingresa tu contraseña.",
     "errorFailed": "Error al iniciar sesión. Inténtalo de nuevo."
   },
-  "home": {
-    "greeting_morning": "Buenos días",
-    "greeting_afternoon": "Buenas tardes",
-    "greeting_evening": "Buenas noches",
-    "startNew": "Iniciar nuevo inventario",
-    "startNewSubtitle": "Comienza un conteo fresco",
-    "activeSessions": "Sesiones activas",
-    "viewAll": "Ver todo",
-    "noSessions": "Sin sesiones activas",
-    "noSessionsHint": "Toca \"Iniciar nuevo inventario\" para comenzar.",
-    "resume": "Continuar",
-    "noLocationData": "Sin datos de ubicación",
-    "counted": "contados",
-    "powerSession": "★ Power",
-    "store": "Tienda"
-  },
   "settings": {
     "backendConfig": "Configuración del servidor",
     "backendUrl": "URL del servidor",

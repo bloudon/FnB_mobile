@@ -23,22 +23,6 @@
     "errorPassword": "Please enter your password.",
     "errorFailed": "Login failed. Please try again."
   },
-  "home": {
-    "greeting_morning": "Good morning",
-    "greeting_afternoon": "Good afternoon",
-    "greeting_evening": "Good evening",
-    "startNew": "Start New Inventory",
-    "startNewSubtitle": "Begin a fresh inventory count",
-    "activeSessions": "Active Sessions",
-    "viewAll": "View All",
-    "noSessions": "No active sessions",
-    "noSessionsHint": "Tap \"Start New Inventory\" to begin a count.",
-    "resume": "Resume",
-    "noLocationData": "No location data yet",
-    "counted": "counted",
-    "powerSession": "★ Power",
-    "store": "Store"
-  },
   "settings": {
     "backendConfig": "Backend Configuration",
     "backendUrl": "Backend URL",
