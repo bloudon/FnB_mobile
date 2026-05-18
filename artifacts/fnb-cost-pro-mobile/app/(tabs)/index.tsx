@@ -1,216 +1,259 @@
 import { Feather } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import * as Haptics from "expo-haptics";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  BackHandler,
+  Animated,
   Platform,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import WebView, { WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
+import { useScan } from "@/context/ScanContext";
+import { useActiveSessions } from "@/hooks/useActiveSessions";
+import { useColors } from "@/hooks/useColors";
 
-const DASHBOARD_URL = "https://app.fnbcostpro.com/dashboard/mobile?embedded=true";
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return "Yesterday";
+  return `${days}d ago`;
+}
 
-const INJECTED_SCRIPT = `(function(){
-  var tok=new URLSearchParams(window.location.search).get('mobileToken');
-  if(tok){
-    var oF=window.fetch;
-    window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
-    var oO=XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open=function(){this._mt=tok;return oO.apply(this,arguments);};
-    var oS=XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
-  }
-})();true;`;
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function firstName(name?: string | null): string {
+  if (!name) return "";
+  return name.trim().split(/\s+/)[0];
+}
+
+function SkeletonBlock({ width, height }: { width: number | `${number}%`; height: number }) {
+  const anim = useRef(new Animated.Value(0.4)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
+  return (
+    <Animated.View
+      style={{ width, height, borderRadius: 8, backgroundColor: "#E5E7EB", opacity: anim }}
+    />
+  );
+}
 
 export default function HomeScreen() {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { getToken } = useAuth();
-
-  const webViewRef = useRef<WebView>(null);
-  const canGoBackRef = useRef(false);
-
-  const [mobileToken, setMobileToken] = useState<string | null>(null);
-  const [tokenLoading, setTokenLoading] = useState(true);
-  const [tokenError, setTokenError] = useState(false);
-  const [pageLoading, setPageLoading] = useState(true);
-  const [pageError, setPageError] = useState(false);
-  const [authRedirected, setAuthRedirected] = useState(false);
-  const initialLoadDone = useRef(false);
-
-  const loadToken = useCallback(async () => {
-    setTokenLoading(true);
-    setTokenError(false);
-    setMobileToken(null);
-    setPageError(false);
-    setPageLoading(true);
-    setAuthRedirected(false);
-    initialLoadDone.current = false;
-    try {
-      const tok = await getToken();
-      if (!tok) { setTokenError(true); return; }
-      setMobileToken(tok);
-    } catch {
-      setTokenError(true);
-    } finally {
-      setTokenLoading(false);
-    }
-  }, [getToken]);
-
-  useFocusEffect(
-    useCallback(() => { loadToken(); }, [loadToken])
-  );
-
-  const handleBackPress = useCallback(() => {
-    if (canGoBackRef.current && webViewRef.current) {
-      webViewRef.current.goBack();
-    }
-    return true;
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (Platform.OS !== "android") return;
-      const sub = BackHandler.addEventListener("hardwareBackPress", handleBackPress);
-      return () => sub.remove();
-    }, [handleBackPress])
-  );
-
-  const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
-    canGoBackRef.current = navState.canGoBack;
-    if (navState.url && navState.url.includes("fnbcostpro.com/login")) {
-      webViewRef.current?.stopLoading();
-      setPageLoading(false);
-      setAuthRedirected(true);
-    }
-  }, []);
+  const { user } = useAuth();
+  const { setSelectedSessionId } = useScan();
+  const { sessions, isLoading, refetch } = useActiveSessions();
+  const [refreshing, setRefreshing] = useState(false);
+  const scanningRef = useRef(false);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const webViewUri = mobileToken
-    ? `${DASHBOARD_URL}&mobileToken=${encodeURIComponent(mobileToken)}`
-    : null;
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  }, [refetch]);
 
-  if (tokenLoading) {
-    return (
-      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
-        <ActivityIndicator size="large" color="#1B4332" />
-        <Text style={styles.loadingText}>Opening dashboard…</Text>
-      </View>
-    );
-  }
+  const handleScan = useCallback(() => {
+    if (scanningRef.current) return;
+    scanningRef.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSelectedSessionId(null);
+    scanningRef.current = false;
+    router.push("/camera");
+  }, [setSelectedSessionId]);
 
-  if (tokenError) {
-    return (
-      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
-        <View style={styles.errorCard}>
-          <Feather name="wifi-off" size={36} color="#DC2626" />
-          <Text style={styles.errorTitle}>Could not connect</Text>
-          <Text style={styles.errorDesc}>
-            Your session could not be loaded. Please try again.
-          </Text>
-          <Pressable
-            style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
-            onPress={loadToken}
-            testID="token-retry-btn"
-          >
-            <Feather name="refresh-cw" size={16} color="#fff" />
-            <Text style={styles.retryBtnText}>Retry</Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
+  const handleSessionPress = useCallback(
+    (id: string) => {
+      Haptics.selectionAsync();
+      setSelectedSessionId(id);
+      router.push(`/session/${id}`);
+    },
+    [setSelectedSessionId]
+  );
 
-  if (authRedirected) {
-    return (
-      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
-        <View style={styles.errorCard}>
-          <Feather name="lock" size={36} color="#D97706" />
-          <Text style={styles.errorTitle}>Authentication failed</Text>
-          <Text style={styles.errorDesc}>
-            Could not connect to the dashboard. Tap Retry to try again.
-          </Text>
-          <Pressable
-            style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
-            onPress={loadToken}
-            testID="auth-retry-btn"
-          >
-            <Feather name="refresh-cw" size={16} color="#fff" />
-            <Text style={styles.retryBtnText}>Retry</Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
+  const name = firstName(user?.name) || firstName(user?.email);
 
   return (
-    <View style={[styles.root, { paddingBottom: bottomPad }]}>
-      {webViewUri && (
-        <WebView
-          ref={webViewRef}
-          source={{ uri: webViewUri }}
-          injectedJavaScriptBeforeContentLoaded={INJECTED_SCRIPT}
-          onLoadStart={() => {
-            if (!initialLoadDone.current) { setPageLoading(true); setPageError(false); }
-          }}
-          onLoadEnd={() => {
-            if (!initialLoadDone.current) { initialLoadDone.current = true; setPageLoading(false); }
-          }}
-          onError={() => {
-            if (!initialLoadDone.current) {
-              initialLoadDone.current = true;
-              setPageLoading(false);
-              setPageError(true);
-            }
-          }}
-          onHttpError={(e) => {
-            if (!initialLoadDone.current && e.nativeEvent.statusCode >= 400) {
-              initialLoadDone.current = true;
-              setPageLoading(false);
-              setPageError(true);
-            }
-          }}
-          onNavigationStateChange={handleNavigationStateChange}
-          style={styles.webview}
-          javaScriptEnabled
-          domStorageEnabled
-          sharedCookiesEnabled
-          thirdPartyCookiesEnabled
-          allowsBackForwardNavigationGestures
-        />
-      )}
-
-      {pageLoading && !pageError && (
-        <View style={styles.loadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="large" color="#1B4332" />
-        </View>
-      )}
-
-      {pageError && (
-        <View style={styles.errorOverlay}>
-          <View style={styles.errorCard}>
-            <Feather name="alert-circle" size={36} color="#DC2626" />
-            <Text style={styles.errorTitle}>Page failed to load</Text>
-            <Text style={styles.errorDesc}>
-              The dashboard could not be loaded. Tap to try again.
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomPad + 24 },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header greeting */}
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.greetLabel, { color: colors.mutedForeground }]}>
+              {greeting()}{name ? "," : ""}
             </Text>
-            <Pressable
-              style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
-              onPress={loadToken}
-              testID="webview-retry-btn"
-            >
-              <Feather name="refresh-cw" size={16} color="#fff" />
-              <Text style={styles.retryBtnText}>Retry</Text>
-            </Pressable>
+            {name ? (
+              <Text style={[styles.greetName, { color: colors.text }]}>{name}</Text>
+            ) : null}
           </View>
+          <Pressable
+            style={({ pressed }) => [
+              styles.scanBtn,
+              { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
+            ]}
+            onPress={handleScan}
+            testID="home-scan-btn"
+          >
+            <Feather name="camera" size={18} color="#fff" />
+            <Text style={styles.scanBtnText}>Scan</Text>
+          </Pressable>
         </View>
-      )}
+
+        {/* Active sessions */}
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          Active Sessions
+        </Text>
+
+        {isLoading && !refreshing ? (
+          <View style={styles.skeletonList}>
+            {[0, 1, 2].map((i) => (
+              <View
+                key={i}
+                style={[styles.skeletonCard, { backgroundColor: colors.card }]}
+              >
+                <SkeletonBlock width="60%" height={16} />
+                <SkeletonBlock width="40%" height={13} />
+              </View>
+            ))}
+          </View>
+        ) : sessions.length === 0 ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="inbox" size={32} color={colors.mutedForeground} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              No active sessions
+            </Text>
+            <Text style={[styles.emptyDesc, { color: colors.mutedForeground }]}>
+              Start a session in the Inventory tab, then come back to scan.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.sessionList}>
+            {sessions.map((session) => (
+              <Pressable
+                key={session.id}
+                style={({ pressed }) => [
+                  styles.sessionCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+                onPress={() => handleSessionPress(session.id)}
+                testID={`session-card-${session.id}`}
+              >
+                <View style={styles.sessionCardLeft}>
+                  <View
+                    style={[styles.sessionDot, { backgroundColor: colors.success }]}
+                  />
+                  <View style={styles.sessionInfo}>
+                    <Text
+                      style={[styles.sessionName, { color: colors.text }]}
+                      numberOfLines={1}
+                    >
+                      {session.name}
+                    </Text>
+                    <Text
+                      style={[styles.sessionMeta, { color: colors.mutedForeground }]}
+                    >
+                      {timeAgo(session.startedAt)} ·{" "}
+                      {session.scanCount} scan{session.scanCount !== 1 ? "s" : ""}
+                    </Text>
+                  </View>
+                </View>
+                <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {/* Quick actions */}
+        <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 28 }]}>
+          Quick Actions
+        </Text>
+        <View style={styles.actionRow}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.actionCard,
+              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
+            ]}
+            onPress={() => router.push("/inventory-web")}
+            testID="home-inventory-btn"
+          >
+            <View style={[styles.actionIcon, { backgroundColor: colors.secondary }]}>
+              <Feather name="list" size={22} color={colors.primary} />
+            </View>
+            <Text style={[styles.actionLabel, { color: colors.text }]}>Inventory</Text>
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.actionCard,
+              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
+            ]}
+            onPress={handleScan}
+            testID="home-scan-action-btn"
+          >
+            <View style={[styles.actionIcon, { backgroundColor: "#FEF3C7" }]}>
+              <Feather name="camera" size={22} color={colors.accent} />
+            </View>
+            <Text style={[styles.actionLabel, { color: colors.text }]}>Scan Item</Text>
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.actionCard,
+              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
+            ]}
+            onPress={() => router.push("/settings")}
+            testID="home-settings-btn"
+          >
+            <View style={[styles.actionIcon, { backgroundColor: colors.muted }]}>
+              <Feather name="settings" size={22} color={colors.mutedForeground} />
+            </View>
+            <Text style={[styles.actionLabel, { color: colors.text }]}>Settings</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -218,69 +261,127 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#fff",
   },
-  centered: {
-    flex: 1,
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 20,
+  },
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
-    backgroundColor: "#fff",
+    justifyContent: "space-between",
+    marginBottom: 28,
   },
-  webview: {
-    flex: 1,
-  },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  errorOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    color: "#6B7280",
-    textAlign: "center",
-  },
-  errorCard: {
-    alignItems: "center",
-    gap: 12,
-    maxWidth: 320,
-  },
-  errorTitle: {
-    fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
-    color: "#111827",
-    textAlign: "center",
-  },
-  errorDesc: {
+  greetLabel: {
     fontSize: 14,
     fontFamily: "Inter_400Regular",
-    color: "#6B7280",
+  },
+  greetName: {
+    fontSize: 24,
+    fontFamily: "Inter_700Bold",
+    marginTop: 2,
+  },
+  scanBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  scanBtnText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
+  },
+  sectionTitle: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    marginBottom: 12,
+  },
+  skeletonList: {
+    gap: 10,
+  },
+  skeletonCard: {
+    borderRadius: 12,
+    padding: 16,
+    gap: 8,
+  },
+  emptyCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 28,
+    alignItems: "center",
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+  },
+  emptyDesc: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
     textAlign: "center",
     lineHeight: 20,
   },
-  retryBtn: {
+  sessionList: {
+    gap: 10,
+  },
+  sessionCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: "#1B4332",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginTop: 4,
+    justifyContent: "space-between",
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
   },
-  retryBtnText: {
-    fontSize: 14,
+  sessionCardLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+  },
+  sessionDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  sessionInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  sessionName: {
+    fontSize: 15,
     fontFamily: "Inter_600SemiBold",
-    color: "#fff",
+  },
+  sessionMeta: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  actionCard: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+    alignItems: "center",
+    gap: 10,
+  },
+  actionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    textAlign: "center",
   },
 });
