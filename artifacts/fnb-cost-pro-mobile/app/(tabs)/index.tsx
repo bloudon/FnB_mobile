@@ -132,10 +132,9 @@ export default function HomeScreen() {
       <View style={[styles.centered, { paddingBottom: bottomPad }]}>
         <View style={styles.errorCard}>
           <Feather name="lock" size={36} color="#D97706" />
-          <Text style={styles.errorTitle}>Web session required</Text>
+          <Text style={styles.errorTitle}>Authentication failed</Text>
           <Text style={styles.errorDesc}>
-            The dashboard requires a web sign-in. Please sign in to{" "}
-            app.fnbcostpro.com in a browser, then return here and tap Retry.
+            Could not connect to the dashboard. Tap Retry to try again.
           </Text>
           <Pressable
             style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
