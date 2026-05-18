@@ -224,10 +224,9 @@ export default function InventoryWebScreen() {
   // Declared before handleWebViewMessage so it can be referenced in that callback's dep array.
   //
   // Event contract (web app side):
-  //   newCount  — new total line quantity after this scan (currentCount + scanned weight).
-  //               Since the bridge always passes currentCount=0, newCount equals the scanned
-  //               package weight for the first scan. Subsequent scans accumulate on the
-  //               API side, not here, so the web app should treat newCount as the line total.
+  //   newCount  — the individual package weight just measured on the scale.
+  //               The web app accumulates these entries on its side; it does NOT treat
+  //               newCount as a running total. Always pass the raw scanned weight here.
   //   cancelled — false for success
   const postWeightResult = useCallback((lineId: string, newCount: number) => {
     const js = `(function(){
