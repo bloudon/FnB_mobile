@@ -15,8 +15,17 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useScan } from "@/context/ScanContext";
-import { useActiveSessions } from "@/hooks/useActiveSessions";
 import { useColors } from "@/hooks/useColors";
+
+const PROD_BASE = "https://app.fnbcostpro.com";
+
+interface ActiveSession {
+  id: string;
+  name: string;
+  startedAt: string;
+  scanCount: number;
+  locationId: string | null;
+}
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -64,19 +73,51 @@ function SkeletonBlock({ width, height }: { width: number | `${number}%`; height
 export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, getToken } = useAuth();
   const { setSelectedSessionId } = useScan();
-  const { sessions, isLoading, refetch } = useActiveSessions();
+  const [sessions, setSessions] = useState<ActiveSession[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const scanningRef = useRef(false);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
+  const fetchSessions = useCallback(async () => {
+    try {
+      const token = await getToken();
+      const res = await fetch(`${PROD_BASE}/api/mobile/sessions/active`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const json = (await res.json()) as unknown;
+        const raw = Array.isArray(json) ? (json as ActiveSession[]) : [];
+        setSessions(
+          [...raw].sort(
+            (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+          )
+        );
+      } else {
+        setSessions([]);
+      }
+    } catch {
+      setSessions([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getToken]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsLoading(true);
+      fetchSessions();
+    }, [fetchSessions])
+  );
+
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
+    await fetchSessions();
     setRefreshing(false);
-  }, [refetch]);
+  }, [fetchSessions]);
 
   const handleScan = useCallback(() => {
     if (scanningRef.current) return;
@@ -216,13 +257,24 @@ export default function HomeScreen() {
               styles.actionCard,
               { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
             ]}
-            onPress={() => router.push("/inventory-web")}
-            testID="home-inventory-btn"
+            onPress={() => {
+              const latest = sessions[0];
+              if (latest) {
+                Haptics.selectionAsync();
+                setSelectedSessionId(latest.id);
+                router.push(`/session/${latest.id}`);
+              } else {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+              }
+            }}
+            testID="home-latest-session-btn"
           >
             <View style={[styles.actionIcon, { backgroundColor: colors.secondary }]}>
-              <Feather name="list" size={22} color={colors.primary} />
+              <Feather name="clipboard" size={22} color={colors.primary} />
             </View>
-            <Text style={[styles.actionLabel, { color: colors.text }]}>Inventory</Text>
+            <Text style={[styles.actionLabel, { color: colors.text }]}>
+              {sessions[0] ? "Latest Session" : "No Session"}
+            </Text>
           </Pressable>
 
           <Pressable
