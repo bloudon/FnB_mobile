@@ -175,7 +175,7 @@ export function useSessionDetail(sessionId: string) {
     setError(null);
     try {
       const token = await getToken();
-      const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
+      const authHeader: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
 
       // Fetch session detail and inventory in parallel.
       // The inventory endpoint lets us compute countedItems client-side,

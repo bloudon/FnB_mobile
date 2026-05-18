@@ -434,7 +434,7 @@ export default function ResultsScreen() {
         const updatedIds = new Set(applyData.lines.map((l) => l.lineId));
         for (const match of saveable) {
           if (updatedIds.has(match.lineId)) {
-            const newQty = applyData.lines.find((l) => l.lineId === match.lineId)?.newQty ?? match.scanQty;
+            const newQty = applyData.lines.find((l) => l.lineId === match.lineId)?.newQty ?? match.scanQty ?? 0;
             result.applied.push({ name: match.name, qty: newQty });
           } else {
             result.unmatched.push(match.name);
