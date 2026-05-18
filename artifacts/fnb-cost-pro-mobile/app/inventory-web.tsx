@@ -104,6 +104,7 @@ export default function InventoryWebScreen() {
   const [tokenError, setTokenError] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState(false);
+  const [authRedirected, setAuthRedirected] = useState(false);
   const initialLoadDone = useRef(false);
 
   // Catch-weight scan bridge state (Bug B / C)
@@ -119,6 +120,7 @@ export default function InventoryWebScreen() {
     setMobileToken(null);
     setPageError(false);
     setPageLoading(true);
+    setAuthRedirected(false);
     initialLoadDone.current = false;
     try {
       const tok = await getToken();
@@ -153,6 +155,11 @@ export default function InventoryWebScreen() {
 
   const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
     canGoBackRef.current = navState.canGoBack;
+    if (navState.url && navState.url.includes("fnbcostpro.com/login")) {
+      webViewRef.current?.stopLoading();
+      setPageLoading(false);
+      setAuthRedirected(true);
+    }
   }, []);
 
   const handleWebViewRetry = useCallback(() => { loadToken(); }, [loadToken]);
@@ -330,6 +337,29 @@ export default function InventoryWebScreen() {
             style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
             onPress={loadToken}
             testID="token-retry-btn"
+          >
+            <Feather name="refresh-cw" size={16} color="#fff" />
+            <Text style={styles.retryBtnText}>Retry</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  if (authRedirected) {
+    return (
+      <View style={[styles.centered, { paddingBottom: bottomPad }]}>
+        <View style={styles.errorCard}>
+          <Feather name="lock" size={36} color="#D97706" />
+          <Text style={styles.errorTitle}>Web session required</Text>
+          <Text style={styles.errorDesc}>
+            The inventory page requires a web sign-in. Please sign in to{" "}
+            app.fnbcostpro.com in a browser, then return here and tap Retry.
+          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.75 : 1 }]}
+            onPress={loadToken}
+            testID="auth-retry-btn"
           >
             <Feather name="refresh-cw" size={16} color="#fff" />
             <Text style={styles.retryBtnText}>Retry</Text>
