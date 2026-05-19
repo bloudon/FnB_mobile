@@ -1,5 +1,4 @@
 import * as SecureStore from "expo-secure-store";
-import { router } from "expo-router";
 import React, {
   createContext,
   useCallback,
@@ -261,7 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([secureDelete(TOKEN_KEY), secureDelete(USER_KEY)]);
     setToken(null);
     setUser(null);
-    router.replace("/login");
+    // AuthGate in app/_layout.tsx observes `user` and redirects to /login automatically.
   }, []);
 
   const getToken = useCallback(async (): Promise<string | null> => {
@@ -281,7 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await Promise.all([secureDelete(TOKEN_KEY), secureDelete(USER_KEY)]);
       setToken(null);
       setUser(null);
-      router.replace("/login");
+      // AuthGate handles redirect to /login automatically when user becomes null.
     });
     return () => {
       setUnauthorizedHandler(null);
