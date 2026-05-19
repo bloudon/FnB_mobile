@@ -11,22 +11,69 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import WebView, { WebViewNavigation } from "react-native-webview";
+import WebView, { WebViewMessageEvent, WebViewNavigation } from "react-native-webview";
 import { useAuth } from "@/context/AuthContext";
 
 const DASHBOARD_URL = "https://app.fnbcostpro.com/dashboard/mobile?embedded=true";
 
+// Injected BEFORE page JS:
+//  1. Reads ?mobileToken= from URL and patches fetch + XHR to send it as a Bearer header.
+//  2. Forwards window.console.{log,warn,error} and unhandled errors back to RN
+//     via window.ReactNativeWebView.postMessage so we can see them in the Expo log.
+//  3. Logs every fetch URL + status so we can spot 401/404/redirects from the page.
 const INJECTED_SCRIPT = `(function(){
-  var tok=new URLSearchParams(window.location.search).get('mobileToken');
-  if(tok){
-    var oF=window.fetch;
-    window.fetch=function(i,o){o=o||{};o.headers=Object.assign({'Authorization':'Bearer '+tok},o.headers||{});return oF.call(this,i,o);};
-    var oO=XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open=function(){this._mt=tok;return oO.apply(this,arguments);};
-    var oS=XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.send=function(){if(this._mt){try{this.setRequestHeader('Authorization','Bearer '+this._mt);}catch(e){}}return oS.apply(this,arguments);};
+  function send(kind, payload){
+    try { window.ReactNativeWebView.postMessage(JSON.stringify({kind: kind, payload: payload})); } catch(e){}
   }
-})();true;`;
+  function safe(args){
+    try { return Array.from(args).map(function(a){
+      if (a instanceof Error) return a.stack || a.message;
+      if (typeof a === 'object') { try { return JSON.stringify(a); } catch(_) { return String(a); } }
+      return String(a);
+    }).join(' '); } catch(_) { return '[unserializable]'; }
+  }
+  ['log','warn','error','info'].forEach(function(lvl){
+    var orig = console[lvl];
+    console[lvl] = function(){ send('console.'+lvl, safe(arguments)); try { orig.apply(console, arguments); } catch(_){} };
+  });
+  window.addEventListener('error', function(e){ send('window.error', (e && e.message) ? e.message : 'unknown'); });
+  window.addEventListener('unhandledrejection', function(e){ send('promise.rejection', (e && e.reason) ? String(e.reason) : 'unknown'); });
+
+  send('init', { url: window.location.href });
+
+  var tok = new URLSearchParams(window.location.search).get('mobileToken');
+  send('token', { present: !!tok, length: tok ? tok.length : 0 });
+
+  if (tok) {
+    var oF = window.fetch;
+    window.fetch = function(input, init){
+      init = init || {};
+      init.headers = Object.assign({'Authorization': 'Bearer ' + tok}, init.headers || {});
+      var url = (typeof input === 'string') ? input : (input && input.url) || '';
+      return oF.call(this, input, init).then(function(res){
+        send('fetch', { url: url, status: res.status });
+        return res;
+      }).catch(function(err){
+        send('fetch.error', { url: url, error: String(err) });
+        throw err;
+      });
+    };
+    var oO = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url){
+      this._mt = tok; this._mUrl = url;
+      return oO.apply(this, arguments);
+    };
+    var oS = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function(){
+      var self = this;
+      if (self._mt) { try { self.setRequestHeader('Authorization', 'Bearer ' + self._mt); } catch(_){} }
+      self.addEventListener('loadend', function(){
+        send('xhr', { url: self._mUrl, status: self.status });
+      });
+      return oS.apply(this, arguments);
+    };
+  }
+})(); true;`;
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -83,10 +130,28 @@ export default function HomeScreen() {
 
   const handleNavigationStateChange = useCallback((navState: WebViewNavigation) => {
     canGoBackRef.current = navState.canGoBack;
+    console.log("[WebView nav]", navState.url, "loading=", navState.loading);
     if (navState.url && navState.url.includes("fnbcostpro.com/login")) {
+      console.warn("[WebView] redirected to /login — auth guard rejected mobileToken");
       webViewRef.current?.stopLoading();
       setPageLoading(false);
       setAuthRedirected(true);
+    }
+  }, []);
+
+  const handleWebViewMessage = useCallback((event: WebViewMessageEvent) => {
+    try {
+      const { kind, payload } = JSON.parse(event.nativeEvent.data) as {
+        kind: string;
+        payload: unknown;
+      };
+      const payloadStr =
+        typeof payload === "string" ? payload : JSON.stringify(payload);
+      // eslint-disable-next-line no-console
+      console.log(`[WebView ${kind}]`, payloadStr);
+    } catch {
+      // eslint-disable-next-line no-console
+      console.log("[WebView raw]", event.nativeEvent.data);
     }
   }, []);
 
@@ -177,6 +242,7 @@ export default function HomeScreen() {
             }
           }}
           onNavigationStateChange={handleNavigationStateChange}
+          onMessage={handleWebViewMessage}
           style={styles.webview}
           javaScriptEnabled
           domStorageEnabled
