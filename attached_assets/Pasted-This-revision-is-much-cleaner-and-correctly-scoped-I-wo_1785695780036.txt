@@ -1,0 +1,390 @@
+This revision is **much cleaner and correctly scoped**. I would approve it with only a few small additions to reduce integration risk.
+
+The ownership boundaries are now clear:
+
+```text
+Native app
+→ microphone, recording, transcript display, WebView bridge
+
+Mobile API
+→ transcription and spoken-intent extraction only
+
+Main application
+→ catalog resolution, unit resolution, costing, confirmation, submission
+```
+
+That is the right split.
+
+## What is especially good
+
+The task avoids three major traps:
+
+* No duplicate native Waste form
+* No mobile-side item resolver competing with the main catalog
+* No direct voice-triggered writes
+
+The native rebuild is now limited to functionality that genuinely requires native access. Everything involving business rules remains deployable through the wrapped web page.
+
+The plural-entry support is also important. A chef will naturally say:
+
+> “Waste two salmon dinners, three pounds of chicken, and one gallon of soup.”
+
+Designing the response as an array now prevents an unnecessary redesign later.
+
+## Small changes I recommend
+
+### 1. Add an explicit schema version
+
+Both bridge messages should include a version:
+
+```json
+{
+  "type": "FNB_WASTE_DRAFT",
+  "version": 1,
+  "requestId": "uuid",
+  "payload": {}
+}
+```
+
+This protects you when the contract changes after the app is already installed on devices.
+
+The response should echo the request ID:
+
+```json
+{
+  "type": "FNB_WASTE_CREATED",
+  "version": 1,
+  "requestId": "uuid",
+  "payload": {}
+}
+```
+
+Without that, stale or duplicate WebView messages become harder to distinguish.
+
+### 2. Define failure and cancellation messages
+
+The task currently defines the happy path but should also document:
+
+```text
+FNB_WASTE_DRAFT_RECEIVED
+FNB_WASTE_CREATED
+FNB_WASTE_CANCELLED
+FNB_WASTE_ERROR
+```
+
+At minimum, native should know whether:
+
+* The WebView received the draft
+* The user submitted it
+* The user abandoned it
+* The wrapped page could not process it
+
+Otherwise the native app may clear a draft too early or retain it after successful submission.
+
+### 3. Do not label the transcript “captured” until transcription succeeds
+
+The proposed states are:
+
+```text
+Listening
+→ Transcript captured
+→ Processing
+→ Open Waste Entry
+```
+
+If audio is being uploaded and transcribed remotely, the clearer sequence is:
+
+```text
+Listening
+→ Recording complete
+→ Transcribing
+→ Interpreting
+→ Ready to open
+```
+
+If live transcription is used, “Transcript captured” is fine. But the UI state should accurately reflect where failure occurred.
+
+### 4. Separate transcription warnings from interpretation warnings
+
+The API response should distinguish:
+
+```ts
+{
+  transcript,
+  entries,
+  transcriptionWarnings: [],
+  interpretationWarnings: [],
+  model,
+  requestId
+}
+```
+
+Examples:
+
+**Transcription warning**
+
+> Low audio confidence or excessive background noise.
+
+**Interpretation warning**
+
+> Quantity found, but no spoken unit was detected.
+
+Those should produce different UI behavior.
+
+### 5. Preserve missing fields as `null`
+
+The intent schema should not force the LLM to guess.
+
+Recommended shape:
+
+```ts
+const spokenWasteIntentSchema = z.object({
+  wasteType: z.enum(["inventory", "menu_item"]).nullable(),
+  spokenItem: z.string().min(1),
+  qty: z.number().positive().nullable(),
+  spokenUnit: z.string().nullable(),
+  reasonCode: z.enum([
+    "SPOILED",
+    "DAMAGED",
+    "OVERPRODUCTION",
+    "DROPPED",
+    "CUSTOMER_COMPLAINT",
+    "QUALITY",
+    "OTHER"
+  ]).nullable(),
+  notes: z.string().nullable()
+});
+```
+
+Examples:
+
+> “Waste some chicken that spoiled.”
+
+should not become an invented quantity.
+
+> “Waste two salmon.”
+
+should not arbitrarily decide whether salmon means inventory or menu item.
+
+The web wizard can resolve the missing values.
+
+### 6. Treat model output as untrusted
+
+Even after Zod validation, the API should normalize:
+
+* Negative quantities
+* Zero quantities
+* Unsupported reasons
+* Empty item names
+* Extremely long transcripts or notes
+* Duplicate entries produced by the model
+
+Zod ensures shape, not semantic correctness.
+
+### 7. Add request limits
+
+The endpoint should define:
+
+* Maximum audio duration
+* Maximum audio file size
+* Accepted formats
+* Maximum transcript length
+* Maximum number of parsed waste entries
+
+A reasonable MVP limit might be:
+
+```text
+60 seconds audio
+10 MB upload
+10 parsed entries
+```
+
+The exact values can change, but they should not remain undefined.
+
+### 8. Decide whether audio is retained
+
+The task should explicitly say:
+
+> Raw audio is transient and deleted after transcription unless retention is deliberately enabled.
+
+Store for diagnostics:
+
+* Transcript
+* Parsed entries
+* Model
+* Processing duration
+* Warnings
+* Request ID
+* User/company/store context
+
+Avoid retaining audio by default.
+
+### 9. Include store context in the interpretation request
+
+Even though the mobile API does not resolve catalog IDs, it should still receive:
+
+```ts
+{
+  storeId,
+  transcriptOrAudio
+}
+```
+
+The store can matter later for:
+
+* Terminology
+* Language preferences
+* Logging
+* Audit context
+* Routing into the correct embedded Waste page
+
+The mobile API should validate that the authenticated user has access to the store, even if it does not query the catalog.
+
+### 10. Define how the WebView is prepared before messaging
+
+`postMessage` can be lost if sent before the embedded page is loaded and listening.
+
+The contract should include a readiness handshake:
+
+```text
+Web page → FNB_WASTE_BRIDGE_READY
+Native → FNB_WASTE_DRAFT
+Web page → FNB_WASTE_DRAFT_RECEIVED
+```
+
+This is one of the most important additions.
+
+Without it, native may open `/waste`, immediately call `postMessage`, and lose the draft before the page registers its listeners.
+
+## Recommended bridge lifecycle
+
+```text
+1. Native records and interprets speech
+2. Native stores the draft in memory
+3. Native opens embedded Waste WebView
+4. WebView sends FNB_WASTE_BRIDGE_READY
+5. Native sends FNB_WASTE_DRAFT
+6. WebView validates and acknowledges FNB_WASTE_DRAFT_RECEIVED
+7. Web wizard resolves and displays entries
+8. User submits or cancels
+9. WebView sends FNB_WASTE_CREATED or FNB_WASTE_CANCELLED
+10. Native clears or retains the draft accordingly
+```
+
+That lifecycle should be in the handoff document.
+
+## Suggested message contracts
+
+### Web page ready
+
+```json
+{
+  "type": "FNB_WASTE_BRIDGE_READY",
+  "version": 1
+}
+```
+
+### Native sends draft
+
+```json
+{
+  "type": "FNB_WASTE_DRAFT",
+  "version": 1,
+  "requestId": "uuid",
+  "payload": {
+    "storeId": "uuid",
+    "transcript": "Waste three pounds of chicken because it spoiled",
+    "entries": [
+      {
+        "wasteType": "inventory",
+        "spokenItem": "chicken",
+        "qty": 3,
+        "spokenUnit": "pounds",
+        "reasonCode": "SPOILED",
+        "notes": null
+      }
+    ]
+  }
+}
+```
+
+### Web page acknowledges
+
+```json
+{
+  "type": "FNB_WASTE_DRAFT_RECEIVED",
+  "version": 1,
+  "requestId": "uuid"
+}
+```
+
+### Successful creation
+
+Because one utterance may create multiple logs:
+
+```json
+{
+  "type": "FNB_WASTE_CREATED",
+  "version": 1,
+  "requestId": "uuid",
+  "payload": {
+    "createdWasteLogIds": [
+      "uuid-1",
+      "uuid-2"
+    ],
+    "createdCount": 2
+  }
+}
+```
+
+### Error
+
+```json
+{
+  "type": "FNB_WASTE_ERROR",
+  "version": 1,
+  "requestId": "uuid",
+  "payload": {
+    "code": "DRAFT_VALIDATION_FAILED",
+    "message": "The waste draft could not be loaded."
+  }
+}
+```
+
+## One concern: native transcript display
+
+The task says the native screen displays the transcript and then offers **Open Waste Entry**. That is fine, but I would resist adding transcript editing there.
+
+Allow:
+
+* Retry recording
+* Cancel
+* Open Waste Entry
+
+Do not add text editing, item editing, quantity fields or reason selection. Otherwise that screen will gradually become the duplicate Waste form the task is trying to avoid.
+
+## Refined “Done looks like”
+
+I would add these acceptance criteria:
+
+* Bridge messages include `version` and `requestId`.
+* The WebView readiness handshake prevents drafts from being sent before listeners are registered.
+* Native waits for `FNB_WASTE_DRAFT_RECEIVED` before considering handoff successful.
+* The API allows missing or ambiguous fields to return as `null`; it does not invent required values.
+* Raw audio is not retained after processing by default.
+* Audio size, duration, transcript length and entry-count limits are enforced.
+* Errors are categorized as recording, transcription, interpretation, bridge or web-submission failures.
+* Duplicate taps or retries cannot create duplicate handoffs.
+* The native app only clears the draft after `FNB_WASTE_CREATED` or explicit user cancellation.
+
+## Overall verdict
+
+**Task #95 is ready to move forward.**
+
+The only item I would consider mandatory before implementation is the **WebView readiness and acknowledgment handshake**. Everything else is refinement, but that handshake prevents the most likely intermittent integration bug.
+
+The final architecture is appropriately lean:
+
+> Native captures the chef’s voice.
+> The mobile API converts it into structured spoken intent.
+> The wrapped Waste page turns that intent into authoritative FnB records.
