@@ -62,7 +62,7 @@ Native rules you can rely on:
 
 - Native holds the draft in memory and **never** puts it in the query string.
 - Native sends `FNB_WASTE_DRAFT` only after `FNB_WASTE_BRIDGE_READY` (15 s timeout → error UI).
-- Native dedupes by `requestId`: a draft already acked with `FNB_WASTE_DRAFT_RECEIVED` will not be re-sent, so duplicate taps cannot create duplicate handoffs. **The web side should also treat `requestId` as idempotency key** (ignore a repeated `FNB_WASTE_DRAFT` with a requestId it already holds).
+- Native dedupes per page session: within one live page session, a draft acked with `FNB_WASTE_DRAFT_RECEIVED` is not re-sent. After a page reload/retry, the retained draft IS re-delivered (same `requestId`). **The web side must treat `requestId` as an idempotency key** — ignore or merge a repeated `FNB_WASTE_DRAFT` with a requestId it already processed.
 - Native clears the draft **only** on `FNB_WASTE_CREATED` or explicit user cancellation; on error or abandonment the draft is retained for retry.
 
 ### Message examples
@@ -139,9 +139,9 @@ Suggested `code` values: `SUBMIT_FAILED`, `AUTH_EXPIRED`, `INVALID_DRAFT`, `UNSU
 
 ## Web-side task checklist ("Embeddable Waste Module and Voice Draft Bridge")
 
-1. **Add `/waste` to the mobile-token route whitelist.** The app's router currently registers only a small set of routes when authenticated via `mobileToken` (`/`, `/dashboard/mobile`, `/inventory-sessions`, `/new-count`, `/inventory-count`, `/count/:id`, `/count/:id/mobile`, `/item-count/:id`, `/purchase-orders/:id`); all others render NotFound in embedded mode. Without this, the WebView shows a 404 and the handshake never starts.
+1. **Add `/waste` to the mobile-token route whitelist** (see `embedded-route-whitelist.md` for the full list of routes to unblock). The router currently registers only a small set of routes when authenticated via `mobileToken`; all others render NotFound in embedded mode. Without this, the WebView shows a 404 and the handshake never starts.
 2. Make `/waste` render embedded (`embedded=true`): no global nav, accepts `mobileToken` auth like the dashboard/count embedded pages.
-2. On page ready, post `FNB_WASTE_BRIDGE_READY`; listen for messages on both `window` and `document`.
-3. On `FNB_WASTE_DRAFT`: ack with `FNB_WASTE_DRAFT_RECEIVED`, then prefill the waste wizard — resolve `spokenItem`/`spokenUnit` against the catalog, prompt for anything null, treat `requestId` as an idempotency key.
-4. On successful submission through the existing waste endpoints, post `FNB_WASTE_CREATED` with the created IDs; on user abandon, `FNB_WASTE_CANCELLED`; on failure, `FNB_WASTE_ERROR`.
-5. Strip `mobileToken` from any URL logging for this route; handle mid-session 401 with an explicit expired state instead of a login redirect.
+3. On page ready, post `FNB_WASTE_BRIDGE_READY`; listen for messages on both `window` and `document`.
+4. On `FNB_WASTE_DRAFT`: ack with `FNB_WASTE_DRAFT_RECEIVED`, then prefill the waste wizard — resolve `spokenItem`/`spokenUnit` against the catalog, prompt for anything null, treat `requestId` as an idempotency key.
+5. On successful submission through the existing waste endpoints, post `FNB_WASTE_CREATED` with the created IDs; on user abandon, `FNB_WASTE_CANCELLED`; on failure, `FNB_WASTE_ERROR`.
+6. Strip `mobileToken` from any URL logging for this route; handle mid-session 401 with an explicit expired state instead of a login redirect.
