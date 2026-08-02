@@ -14,3 +14,393 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Returns a Bearer token for subsequent mobile API calls.
+ * @summary Authenticate a mobile user
+ */
+export const MobileLoginBody = zod.object({
+  email: zod.string().email(),
+  password: zod.string(),
+});
+
+export const MobileLoginResponse = zod.object({
+  token: zod.string().describe("Bearer token for subsequent API calls"),
+  userId: zod.string().optional(),
+  companyId: zod.string().optional(),
+  email: zod.string().optional(),
+  name: zod.string().optional(),
+});
+
+/**
+ * Returns business info and recent scan history for the authenticated user.
+ * @summary Home screen dashboard data
+ */
+export const MobileDashboardResponse = zod.object({
+  businessName: zod.string(),
+  locationName: zod.string().nullish(),
+  recentScans: zod.array(
+    zod.object({
+      id: zod.string(),
+      createdAt: zod.coerce.date(),
+      frameCount: zod.number(),
+      itemCount: zod.number(),
+      sessionId: zod.string().nullish(),
+      sessionName: zod.string().nullish(),
+    }),
+  ),
+});
+
+/**
+ * Returns all open (not yet completed) inventory count sessions for the user's company.
+ * @summary List active inventory sessions
+ */
+export const MobileActiveSessionsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  startedAt: zod.coerce.date(),
+  locationId: zod
+    .string()
+    .uuid()
+    .nullable()
+    .describe(
+      "UUID of the location (store\/area) this session belongs to, or null if not set.",
+    ),
+  locationName: zod
+    .string()
+    .nullable()
+    .describe(
+      "Human-readable name of the location, resolved from the sessions table JOIN. Null if no location is assigned.",
+    ),
+  scanCount: zod.number(),
+});
+export const MobileActiveSessionsResponse = zod.array(
+  MobileActiveSessionsResponseItem,
+);
+
+/**
+ * Returns full detail for a single inventory session including totals and
+a breakdown of item counts and values grouped by category and by location.
+Both arrays come directly from the VPS database — the same categories and
+locations used in the desktop inventory session view.
+
+ * @summary Session detail with category and location breakdown
+ */
+export const MobileSessionDetailParams = zod.object({
+  sessionId: zod.coerce.string().uuid().describe("The inventory session UUID"),
+});
+
+export const MobileSessionDetailResponse = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  startedAt: zod.coerce.date(),
+  totalItems: zod
+    .number()
+    .describe("Total number of distinct items counted in this session"),
+  totalValue: zod
+    .number()
+    .describe("Total inventory value of all counted items"),
+  categories: zod
+    .array(
+      zod
+        .object({
+          id: zod.string().uuid(),
+          name: zod.string(),
+          itemCount: zod.number(),
+          value: zod.number(),
+        })
+        .describe("A category or location group within a session"),
+    )
+    .describe("Item counts grouped by inventory category"),
+  locations: zod
+    .array(
+      zod
+        .object({
+          id: zod.string().uuid(),
+          name: zod.string(),
+          itemCount: zod.number(),
+          value: zod.number(),
+        })
+        .describe("A category or location group within a session"),
+    )
+    .describe("Item counts grouped by storage location"),
+});
+
+/**
+ * Returns all counted items in a session, optionally filtered by category or location.
+Exactly one of `categoryId` or `locationId` should be provided; if neither is provided,
+all items in the session are returned.
+
+ * @summary Filtered item list for a session
+ */
+export const MobileSessionItemsParams = zod.object({
+  sessionId: zod.coerce.string().uuid().describe("The inventory session UUID"),
+});
+
+export const MobileSessionItemsQueryParams = zod.object({
+  categoryId: zod.coerce
+    .string()
+    .uuid()
+    .optional()
+    .describe("Filter items to this category only"),
+  locationId: zod.coerce
+    .string()
+    .uuid()
+    .optional()
+    .describe("Filter items to this location only"),
+});
+
+export const MobileSessionItemsResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  quantity: zod.number(),
+  unit: zod.string().nullish(),
+  value: zod.number(),
+  categoryName: zod.string().nullish(),
+  locationName: zod.string().nullish(),
+});
+export const MobileSessionItemsResponse = zod.array(
+  MobileSessionItemsResponseItem,
+);
+
+/**
+ * Creates a new open inventory counting session for the authenticated user's company.
+ * @summary Create a new inventory session
+ */
+
+export const MobileCreateSessionBody = zod.object({
+  name: zod.string().min(1).describe("Name for the new session"),
+  locationId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("Optional location to associate with this session"),
+});
+
+/**
+ * Returns all inventory items belonging to the authenticated user's company,
+joined with their current count for this session (defaults to 0 if not yet counted).
+
+ * @summary List inventory items for a counting session
+ */
+export const MobileSessionInventoryParams = zod.object({
+  sessionId: zod.coerce.string().uuid().describe("The inventory session UUID"),
+});
+
+export const MobileSessionInventoryResponseItem = zod
+  .object({
+    id: zod.string().uuid(),
+    name: zod.string(),
+    unit: zod.string().nullable(),
+    categoryId: zod.string(),
+    categoryName: zod.string(),
+    locationId: zod.string().nullable(),
+    locationName: zod.string().nullable(),
+    currentCount: zod
+      .number()
+      .describe("Current counted quantity (defaults to 0 if not yet counted)"),
+    expectedCount: zod
+      .number()
+      .nullable()
+      .describe("Expected quantity (if set)"),
+  })
+  .describe("An inventory item with its current count for a specific session");
+export const MobileSessionInventoryResponse = zod.array(
+  MobileSessionInventoryResponseItem,
+);
+
+/**
+ * Upserts the count-line row for the given session + item combination.
+Returns 403 if the session does not belong to the authenticated user's company.
+Returns 404 if the session or item does not exist.
+
+ * @summary Update the count for an inventory item in a session
+ */
+export const MobileUpdateItemCountParams = zod.object({
+  sessionId: zod.coerce.string().uuid().describe("The inventory session UUID"),
+  itemId: zod.coerce.string().uuid().describe("The inventory item UUID"),
+});
+
+export const MobileUpdateItemCountBody = zod.object({
+  count: zod.number().describe("The new count value for this item"),
+});
+
+export const MobileUpdateItemCountResponse = zod.object({
+  sessionId: zod.string().uuid(),
+  itemId: zod.string().uuid(),
+  currentCount: zod.number(),
+});
+
+/**
+ * Sets completedAt to the current timestamp. Returns 409 if the session
+is already completed. Returns 403 on tenant mismatch.
+
+ * @summary Mark an inventory session as completed
+ */
+export const MobileCompleteSessionParams = zod.object({
+  sessionId: zod.coerce.string().uuid().describe("The inventory session UUID"),
+});
+
+export const MobileCompleteSessionResponse = zod
+  .object({
+    id: zod.string().uuid(),
+    companyId: zod.string().uuid(),
+    name: zod.string(),
+    locationId: zod.string().uuid().nullish(),
+    startedAt: zod.coerce.date(),
+    completedAt: zod.coerce.date().nullish(),
+  })
+  .describe("A full inventory session record");
+
+/**
+ * Accepts up to 5 image frames as multipart form data. Pass `mode=sweep`
+(default) for general shelf inventory counting or `mode=catchWeight` for
+precision net-weight extraction from thermal protein labels. The server
+routes to the appropriate GPT-4o prompt and returns a mode-tagged envelope.
+
+ * @summary Submit shelf/label photos for GPT-4o analysis
+ */
+export const mobileSweepScanBodyImageMax = 5;
+
+export const mobileSweepScanBodyModeDefault = `sweep`;
+
+export const MobileSweepScanBody = zod.object({
+  image: zod
+    .array(zod.instanceof(File))
+    .max(mobileSweepScanBodyImageMax)
+    .optional()
+    .describe('Up to 5 image frames (field name \"image\" repeated)'),
+  mode: zod
+    .enum(["sweep", "catchWeight"])
+    .default(mobileSweepScanBodyModeDefault)
+    .describe(
+      '\"sweep\" — identify and count all visible inventory items (default).\n\"catchWeight\" — extract net weight from a thermal protein label.\n',
+    ),
+  sessionId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("Optional — links the scan to an active session"),
+  itemId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("Optional — targets a specific inventory item"),
+  categoryId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("Optional — scopes the sweep to a category segment"),
+  locationId: zod
+    .string()
+    .uuid()
+    .optional()
+    .describe("Optional — scopes the sweep to a location segment"),
+});
+
+export const MobileSweepScanResponse = zod.union([
+  zod.object({
+    mode: zod.enum(["sweep"]),
+    items: zod.array(
+      zod.object({
+        name: zod.string(),
+        qty: zod.number(),
+        unit: zod.string().optional(),
+        confidence: zod.enum(["high", "medium", "low"]).optional(),
+      }),
+    ),
+    frameCount: zod.number(),
+    notes: zod.array(zod.string()).optional(),
+  }),
+  zod.object({
+    mode: zod.enum(["catchWeight"]),
+    netWeight: zod
+      .number()
+      .nullable()
+      .describe(
+        "Net weight in pounds extracted from the label, or null if unreadable",
+      ),
+    unit: zod.enum(["lb"]),
+    confidence: zod.enum(["high", "low", "none"]),
+  }),
+]);
+
+/**
+ * Accepts a short audio recording (or a pre-transcribed transcript) of a spoken
+waste report plus a storeId. Validates that the authenticated user can access
+the store, transcribes the audio, and extracts spoken waste intents WITHOUT
+resolving them against any catalog — item/unit/reason resolution, costing,
+and submission happen in the main application's Waste wizard.
+Limits: 60s audio, 10 MB upload, max 10 parsed entries. Raw audio is transient
+and discarded after transcription.
+
+ * @summary Transcribe and interpret a spoken waste report
+ */
+export const MobileVoiceWasteInterpretBody = zod.object({
+  audio: zod
+    .instanceof(File)
+    .optional()
+    .describe(
+      "Audio recording (m4a\/mp4\/aac\/mp3\/wav\/webm), max 10 MB \/ 60 s",
+    ),
+  storeId: zod
+    .string()
+    .uuid()
+    .describe("Store (location) the waste report applies to"),
+  transcript: zod
+    .string()
+    .optional()
+    .describe(
+      "Optional pre-transcribed text; when provided, audio is not required",
+    ),
+  durationSeconds: zod
+    .number()
+    .optional()
+    .describe("Client-reported recording duration; rejected above 60"),
+});
+
+export const mobileVoiceWasteInterpretResponseEntriesMax = 10;
+
+export const MobileVoiceWasteInterpretResponse = zod.object({
+  transcript: zod.string(),
+  entries: zod
+    .array(
+      zod
+        .object({
+          spokenItem: zod
+            .string()
+            .describe("The wasted item exactly as spoken"),
+          wasteType: zod.enum(["inventory", "menu_item"]).nullable(),
+          qty: zod
+            .number()
+            .nullable()
+            .describe("Spoken quantity (positive), or null if not stated"),
+          spokenUnit: zod
+            .string()
+            .nullable()
+            .describe("Unit exactly as spoken (not resolved)"),
+          reasonCode: zod
+            .enum([
+              "SPOILED",
+              "DAMAGED",
+              "OVERPRODUCTION",
+              "DROPPED",
+              "CUSTOMER_COMPLAINT",
+              "QUALITY",
+              "OTHER",
+            ])
+            .nullable(),
+          notes: zod.string().nullable(),
+        })
+        .describe(
+          "A single spoken waste intent. Only spokenItem is guaranteed; every other\nfield is null when the speaker did not state it — the server never invents\nvalues. Resolution to catalog items\/units happens in the main application.\n",
+        ),
+    )
+    .max(mobileVoiceWasteInterpretResponseEntriesMax),
+  transcriptionWarnings: zod.array(zod.string()),
+  interpretationWarnings: zod.array(zod.string()),
+  model: zod
+    .string()
+    .describe("Interpretation model identifier for auditability"),
+  requestId: zod.string().uuid(),
+});

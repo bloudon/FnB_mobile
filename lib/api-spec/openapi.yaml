@@ -461,6 +461,88 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /mobile/voice/waste/interpret:
+    post:
+      operationId: mobileVoiceWasteInterpret
+      tags: [mobile]
+      summary: Transcribe and interpret a spoken waste report
+      description: |
+        Accepts a short audio recording (or a pre-transcribed transcript) of a spoken
+        waste report plus a storeId. Validates that the authenticated user can access
+        the store, transcribes the audio, and extracts spoken waste intents WITHOUT
+        resolving them against any catalog — item/unit/reason resolution, costing,
+        and submission happen in the main application's Waste wizard.
+        Limits: 60s audio, 10 MB upload, max 10 parsed entries. Raw audio is transient
+        and discarded after transcription.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                  description: Audio recording (m4a/mp4/aac/mp3/wav/webm), max 10 MB / 60 s
+                storeId:
+                  type: string
+                  format: uuid
+                  description: Store (location) the waste report applies to
+                transcript:
+                  type: string
+                  description: Optional pre-transcribed text; when provided, audio is not required
+                durationSeconds:
+                  type: number
+                  description: Client-reported recording duration; rejected above 60
+              required:
+                - storeId
+      responses:
+        "200":
+          description: Transcript and extracted spoken waste intents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceWasteInterpretResponse"
+        "400":
+          description: Invalid request (missing audio/transcript, bad storeId, too long, unsupported format)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Store not found or not accessible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Audio upload exceeds size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: No speech detected in the recording
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Transcription or interpretation upstream failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -822,6 +904,75 @@ components:
           description: The new count value for this item
       required:
         - count
+
+    VoiceWasteEntry:
+      type: object
+      description: |
+        A single spoken waste intent. Only spokenItem is guaranteed; every other
+        field is null when the speaker did not state it — the server never invents
+        values. Resolution to catalog items/units happens in the main application.
+      properties:
+        spokenItem:
+          type: string
+          description: The wasted item exactly as spoken
+        wasteType:
+          type: string
+          enum: [inventory, menu_item]
+          nullable: true
+        qty:
+          type: number
+          nullable: true
+          description: Spoken quantity (positive), or null if not stated
+        spokenUnit:
+          type: string
+          nullable: true
+          description: Unit exactly as spoken (not resolved)
+        reasonCode:
+          type: string
+          enum: [SPOILED, DAMAGED, OVERPRODUCTION, DROPPED, CUSTOMER_COMPLAINT, QUALITY, OTHER]
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+      required:
+        - spokenItem
+        - wasteType
+        - qty
+        - spokenUnit
+        - reasonCode
+        - notes
+
+    VoiceWasteInterpretResponse:
+      type: object
+      properties:
+        transcript:
+          type: string
+        entries:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/VoiceWasteEntry"
+        transcriptionWarnings:
+          type: array
+          items:
+            type: string
+        interpretationWarnings:
+          type: array
+          items:
+            type: string
+        model:
+          type: string
+          description: Interpretation model identifier for auditability
+        requestId:
+          type: string
+          format: uuid
+      required:
+        - transcript
+        - entries
+        - transcriptionWarnings
+        - interpretationWarnings
+        - model
+        - requestId
 
     UpdateItemCountResponse:
       type: object

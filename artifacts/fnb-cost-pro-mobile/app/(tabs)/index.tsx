@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -258,6 +258,17 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {!pageLoading && !pageError && (
+        <Pressable
+          style={({ pressed }) => [styles.voiceFab, { opacity: pressed ? 0.85 : 1 }]}
+          onPress={() => router.push("/voice-waste")}
+          testID="voice-waste-fab"
+          accessibilityLabel="Record a voice waste report"
+        >
+          <Feather name="mic" size={24} color="#fff" />
+        </Pressable>
+      )}
+
       {pageError && (
         <View style={styles.errorOverlay}>
           <View style={styles.errorCard}>
@@ -295,6 +306,22 @@ const styles = StyleSheet.create({
   },
   webview: {
     flex: 1,
+  },
+  voiceFab: {
+    position: "absolute",
+    right: 20,
+    bottom: 28,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#1B4332",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,

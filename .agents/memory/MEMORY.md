@@ -1,0 +1,3 @@
+- [API server typecheck baseline](api-server-typecheck.md) — api-server typecheck fails with 18 pre-existing drizzle eq() errors in the session routes; don't mistake them for new breakage.
+- [Codegen export collision](api-codegen-exports.md) — lib/api-zod must export only generated/api (not generated/types) or names collide; api-zod tsconfig needs "dom" lib for Blob types from binary spec fields.
+- [Waste voice bridge contract](waste-voice-bridge.md) — versioned WebView bridge with mandatory READY handshake; contract doc lives in docs/waste-voice-bridge.md; web side (app.fnbcostpro.com) is a separate codebase.

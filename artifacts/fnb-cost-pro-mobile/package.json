@@ -56,6 +56,7 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
+    "expo-audio": "~1.0.16",
     "expo-camera": "^17.0.10",
     "expo-file-system": "^19.0.21",
     "expo-secure-store": "^15.0.8",

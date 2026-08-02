@@ -17,11 +17,12 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "FNB Cost Pro needs camera access to scan and count your inventory items.",
-        "NSPhotoLibraryUsageDescription": "FNB Cost Pro needs access to your photo library to upload inventory photos for analysis."
+        "NSPhotoLibraryUsageDescription": "FNB Cost Pro needs access to your photo library to upload inventory photos for analysis.",
+        "NSMicrophoneUsageDescription": "FNB Cost Pro needs microphone access to record spoken waste reports."
       }
     },
     "android": {
-      "permissions": ["android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_IMAGES"]
+      "permissions": ["android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.READ_MEDIA_IMAGES", "android.permission.RECORD_AUDIO"]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -41,6 +42,12 @@
           "cameraPermission": "FNB Cost Pro needs camera access to scan and count your inventory items.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "FNB Cost Pro needs microphone access to record spoken waste reports."
         }
       ],
       [

@@ -90,6 +90,14 @@ function RootLayoutNav() {
           options={{ headerShown: false }}
         />
         <Stack.Screen
+          name="voice-waste"
+          options={{ title: "Voice Waste Report", ...HEADER_OPTIONS }}
+        />
+        <Stack.Screen
+          name="waste-web"
+          options={{ title: "Waste Entry", ...HEADER_OPTIONS }}
+        />
+        <Stack.Screen
           name="session/count-web"
           options={{ title: "Count Items", ...HEADER_OPTIONS }}
         />
