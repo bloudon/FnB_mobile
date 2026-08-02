@@ -1,0 +1,457 @@
+This is a good split, and the mobile team’s recommendation is stronger than putting the entire Waste module into the native app.
+
+The hybrid boundary now looks clean:
+
+```text
+Native companion app
+├── Microphone permissions
+├── Audio recording
+├── Transcript display
+├── Parsed-entry review
+└── Launch/refresh wrapped Waste page
+
+Mobile API server
+├── Audio transcription
+├── Waste intent extraction
+├── Candidate item resolution
+└── Structured, validated draft response
+
+Main FnB application
+├── Waste UI
+├── Waste history
+├── Authoritative costing
+├── POST /api/waste
+├── On-hand calculations
+└── Waste reporting
+```
+
+That preserves the main application as the source of truth while using native code only where native access adds real value.
+
+## My view on Task #95
+
+The task is directionally correct, but I would tighten the contract before development starts. The largest architectural risk is not recording audio. It is creating a second interpretation and item-resolution system that does not use the same data or rules as the main application.
+
+The mobile API server can own transcription and LLM parsing, but it should not independently guess final `inventoryItemId`, `menuItemId`, or `unitId` unless it has authoritative access to the main application’s item catalog and store context.
+
+A transcript such as:
+
+> “Waste three pounds of chicken breast because it spoiled.”
+
+has two distinct stages:
+
+```text
+Language understanding
+→ item and unit resolution
+```
+
+The mobile API can safely extract:
+
+```json
+{
+  "wasteType": "inventory",
+  "spokenItem": "chicken breast",
+  "qty": 3,
+  "spokenUnit": "pounds",
+  "reasonCode": "SPOILED"
+}
+```
+
+But resolving that to:
+
+```json
+{
+  "inventoryItemId": "uuid",
+  "unitId": "uuid"
+}
+```
+
+should use the main application’s store-scoped item data and unit definitions.
+
+## The contract I would establish
+
+### Mobile API responsibility
+
+Accept audio or transcript and return interpreted waste phrases:
+
+```http
+POST /api/mobile/voice/waste/interpret
+```
+
+Response:
+
+```json
+{
+  "transcript": "Waste three pounds of chicken breast because it spoiled",
+  "entries": [
+    {
+      "wasteType": "inventory",
+      "spokenItem": "chicken breast",
+      "qty": 3,
+      "spokenUnit": "pounds",
+      "reasonCode": "SPOILED",
+      "notes": null
+    }
+  ],
+  "model": "model-name",
+  "warnings": []
+}
+```
+
+### Main application responsibility
+
+Resolve those phrases against the company and store catalog:
+
+```http
+POST /api/waste/resolve
+```
+
+Request:
+
+```json
+{
+  "storeId": "uuid",
+  "entries": [
+    {
+      "wasteType": "inventory",
+      "spokenItem": "chicken breast",
+      "qty": 3,
+      "spokenUnit": "pounds",
+      "reasonCode": "SPOILED"
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+{
+  "entries": [
+    {
+      "status": "ready",
+      "draft": {
+        "storeId": "uuid",
+        "wasteType": "inventory",
+        "inventoryItemId": "uuid",
+        "menuItemId": null,
+        "qty": 3,
+        "unitId": "uuid",
+        "reasonCode": "SPOILED",
+        "notes": null
+      },
+      "displayItem": "Chicken Breast — Boneless Skinless",
+      "confidence": 0.93,
+      "alternatives": []
+    }
+  ]
+}
+```
+
+That division prevents the mobile team from rebuilding catalog-search logic inside its API server.
+
+## An even simpler option
+
+Because the main application already has the AI chat and all waste/catalog data, the cleanest long-term design may be:
+
+```text
+Native app records audio
+        ↓
+Mobile API transcribes only
+        ↓
+Main application /api/waste/interpret
+        ↓
+Main application resolves item and returns draft
+```
+
+In that design, the mobile API server owns only the native-specific audio bridge. The main application owns all domain interpretation.
+
+That is the approach I would favor unless there is a strong reason the mobile API server must own the LLM extraction.
+
+## The confirmation screen question
+
+Task #95 currently places the confirmation flow natively:
+
+> “Native review screen where the user confirms/edits parsed entries before they are posted.”
+
+That will work, but it creates duplicated Waste UI:
+
+* Native review fields
+* Wrapped web Waste entry fields
+
+I would avoid building a rich native editor unless the user experience clearly requires it.
+
+A more efficient flow is:
+
+```text
+Native microphone modal
+→ transcript
+→ parsed entry
+→ send draft into wrapped Waste page
+→ existing web form opens prefilled
+→ user confirms using web form
+```
+
+That gives you:
+
+* One authoritative confirmation form
+* One set of validation rules
+* One item picker
+* One unit picker
+* One reason-code implementation
+* Immediate web deployability
+* Less native rebuild work
+
+The native screen only needs to show:
+
+```text
+Listening…
+Transcript captured
+Processing…
+Open Waste Entry
+```
+
+The full correction and submission flow can happen inside the wrapped page.
+
+## Recommended bridge
+
+The best bridge is likely `postMessage`, because the wrapped page is already authenticated through `mobileToken`.
+
+Native app sends:
+
+```ts
+webViewRef.current?.postMessage(
+  JSON.stringify({
+    type: "FNB_WASTE_DRAFT",
+    payload: {
+      transcript,
+      entries
+    }
+  })
+);
+```
+
+The embedded Waste page listens for it:
+
+```ts
+window.addEventListener("message", handleMobileMessage);
+document.addEventListener("message", handleMobileMessage);
+```
+
+The page then:
+
+1. Validates the message.
+2. Resolves the draft if it has not already been resolved.
+3. Prefills the existing wizard.
+4. Opens at the first ambiguous or missing field.
+5. Requires normal submission.
+
+For React Native WebView, you may need both `window` and `document` listeners depending on platform behavior.
+
+## Avoid passing drafts through query strings
+
+Do not do this:
+
+```text
+/waste?item=chicken&qty=3&unit=lb
+```
+
+That becomes brittle, exposes data in URLs and does not handle multiple entries well.
+
+Use either:
+
+* `postMessage`
+* A temporary server-side draft ID
+* Or both
+
+A draft-ID pattern is even more robust:
+
+```text
+Native API creates voice draft
+→ returns wasteDraftId
+→ open /waste?embedded=true&draftId=abc123
+→ web page fetches draft
+```
+
+That helps when:
+
+* The WebView reloads
+* The native app is interrupted
+* The user navigates away
+* Multiple items are spoken
+* The payload is too large for a simple bridge
+* You want an audit trail
+
+## Multiple waste entries should be in scope for parsing
+
+The task says “structured waste entries,” plural. That is important.
+
+A chef may say:
+
+> “Waste three pounds of chicken breast because it spoiled, two salmon dinners were returned, and one gallon of soup was dropped.”
+
+The parser should return multiple independent drafts.
+
+However, the current `POST /api/waste` only accepts one entry. For the first release you can submit them sequentially, but I would strongly consider adding:
+
+```http
+POST /api/waste/batch
+```
+
+Request:
+
+```json
+{
+  "storeId": "uuid",
+  "entries": [...]
+}
+```
+
+Server behavior:
+
+* Validate every entry
+* Calculate every cost
+* Insert within a transaction
+* Return per-entry success or failure
+* Deduplicate with a client request ID
+
+Without a batch endpoint, three voice entries could partially save and leave the user uncertain.
+
+## Web-team dependencies to define now
+
+The mobile team correctly identified the embedded page as an early dependency. I would give the web team these explicit requirements.
+
+### Embedded Waste page
+
+```text
+/waste?embedded=true&mobileToken=...
+```
+
+Must:
+
+* Accept Bearer/mobile-token authentication
+* Hide desktop navigation and redundant chrome
+* Default to the authenticated user’s selected store
+* Render safely at phone widths
+* Support the current stepped wizard
+* Receive a voice draft by `postMessage` or `draftId`
+* Prefill inventory or menu-item entries
+* Surface ambiguity rather than guessing
+* Notify native code after successful submission
+
+### Existing Waste API shape
+
+Confirm:
+
+```http
+POST /api/waste
+```
+
+```ts
+{
+  storeId: string;
+  wasteType: "inventory" | "menu_item";
+  inventoryItemId?: string | null;
+  menuItemId?: string | null;
+  qty: number;
+  unitId?: string | null;
+  reasonCode:
+    | "SPOILED"
+    | "DAMAGED"
+    | "OVERPRODUCTION"
+    | "DROPPED"
+    | "CUSTOMER_COMPLAINT"
+    | "QUALITY"
+    | "OTHER";
+  notes?: string | null;
+}
+```
+
+Also document the returned enriched shape and all validation errors.
+
+## Authentication boundary
+
+The mobile token is the linchpin, as they said. Make sure it works for all new routes:
+
+* `/api/waste`
+* `/api/waste/resolve`
+* `/api/waste/drafts/:id`
+* `/api/auth/me`
+* Any item-search or unit-resolution endpoint
+
+The WebView should not depend on manually copying a JWT into JavaScript storage. Prefer the established bridge that turns `mobileToken` into authenticated API calls.
+
+Also verify:
+
+* Token expiration behavior while the Waste WebView is open
+* Refresh/re-auth behavior
+* Company/store scope
+* Whether the token can be reused outside the app
+* Whether URLs containing the token can leak into logs or analytics
+
+Longer term, putting `mobileToken` directly in a query string is worth revisiting because URLs can be logged. A one-time exchange token or injected Authorization bridge would be safer, but that does not need to block the MVP if this pattern is already established and protected.
+
+## Changes I would make to Task #95
+
+I would revise “Done looks like” to this:
+
+> A native voice-capture action records speech with microphone-permission handling and displays the transcript.
+>
+> The mobile API transcribes audio and returns one or more Zod-validated spoken waste intents containing spoken item, quantity, spoken unit, reason and notes.
+>
+> Authoritative item and unit resolution is performed against the main application’s company/store-scoped catalog.
+>
+> Parsed drafts are passed to the embedded Waste page using a documented `postMessage` or server-side draft contract.
+>
+> The existing Waste wizard is prefilled and remains the authoritative correction and confirmation interface.
+>
+> No waste record is created until the user explicitly submits through the main application’s existing Waste endpoint.
+>
+> Successful creation is communicated back to the native app so it can clear the voice draft and show completion.
+
+## Changes I would make to “Out of scope”
+
+Keep these out of Task #95:
+
+* Always-listening wake word
+* Offline transcription
+* Photo documentation
+* Manager approval
+* Waste reporting changes
+* Background microphone operation
+* Voice responses/TTS
+* Broad chef-assistant questions
+
+But I would **not** classify the bridge contract as merely pending. Defining that contract should be part of #95, even if the web implementation is assigned separately.
+
+## Suggested related web task
+
+```text
+Embeddable Waste Module and Voice Draft Bridge
+
+What & Why
+Expose the existing Waste module inside the companion mobile app and allow a
+native voice-capture workflow to prefill the existing Waste entry wizard.
+
+Done looks like
+- /waste supports embedded=true and mobileToken authentication.
+- Desktop navigation and redundant chrome are hidden in embedded mode.
+- The page receives FNB_WASTE_DRAFT messages from the native WebView.
+- Incoming payloads are Zod validated.
+- Spoken item descriptions are resolved against store-scoped inventory and menu items.
+- The existing wizard is prefilled with resolved values.
+- Ambiguous items or units route the user to the appropriate wizard step.
+- Submission continues through the existing POST /api/waste endpoint.
+- The page posts FNB_WASTE_CREATED back to the native app after success.
+- No entry is auto-submitted from a voice message.
+```
+
+## Bottom line
+
+The mobile team has selected the right overall architecture:
+
+* **Native:** microphone and audio experience
+* **Mobile API:** transcription plumbing
+* **Main application:** waste domain rules, catalog resolution, costing and submission
+* **WebView:** the actual Waste module and confirmation UX
+
+My main recommendation is to prevent Task #95 from becoming a parallel native Waste form and parallel item resolver. Let native voice capture produce a draft, then hand that draft to the existing wrapped Waste workflow. That minimizes the app-rebuild surface and keeps nearly all future Waste improvements deployable from the web team instantly.
