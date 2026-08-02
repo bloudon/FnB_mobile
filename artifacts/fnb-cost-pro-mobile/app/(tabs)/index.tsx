@@ -41,7 +41,14 @@ const INJECTED_SCRIPT = `(function(){
 
   send('init', { url: window.location.href });
 
+  // Token survives in-page navigation: the URL only carries it on the first
+  // load, so persist it in sessionStorage for subsequent pages (Quick Access
+  // tiles etc.) — otherwise those pages load unauthenticated and show 404s.
   var tok = new URLSearchParams(window.location.search).get('mobileToken');
+  try {
+    if (tok) { sessionStorage.setItem('fnbMobileToken', tok); }
+    else { tok = sessionStorage.getItem('fnbMobileToken'); }
+  } catch(e) {}
   send('token', { present: !!tok, length: tok ? tok.length : 0 });
 
   if (tok) {
@@ -265,7 +272,8 @@ export default function HomeScreen() {
           testID="voice-waste-fab"
           accessibilityLabel="Record a voice waste report"
         >
-          <Feather name="mic" size={24} color="#fff" />
+          <Feather name="mic" size={20} color="#fff" />
+          <Text style={styles.voiceFabLabel}>Waste</Text>
         </Pressable>
       )}
 
@@ -311,9 +319,11 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 20,
     bottom: 28,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    flexDirection: "row",
+    height: 52,
+    borderRadius: 26,
+    paddingHorizontal: 20,
+    gap: 8,
     backgroundColor: "#1B4332",
     alignItems: "center",
     justifyContent: "center",
@@ -322,6 +332,11 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
     elevation: 6,
+  },
+  voiceFabLabel: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "700",
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
