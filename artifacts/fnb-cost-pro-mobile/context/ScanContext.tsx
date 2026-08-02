@@ -6,6 +6,14 @@ function getDefaultUrl(): string {
   if (__DEV__ && Platform.OS === "web" && typeof window !== "undefined") {
     return window.location.origin;
   }
+  // On native dev builds, point to the local Replit dev domain so testers
+  // can exercise the full pipeline (including voice-waste) without needing
+  // the endpoints deployed to production first.
+  // Note: consumers append "/api/mobile/..." so this must NOT include "/api".
+  if (__DEV__ && Platform.OS !== "web") {
+    const domain = process.env.EXPO_PUBLIC_DOMAIN;
+    if (domain) return `https://${domain}`;
+  }
   return "https://app.fnbcostpro.com";
 }
 

@@ -16,6 +16,18 @@ const LANG_KEY = "fnb_language";
 
 const PROD_BASE = "https://app.fnbcostpro.com";
 
+// On native dev builds we talk to the local Replit API server instead of
+// production, so testers can exercise the full voice-waste pipeline without
+// needing a production account or deployed endpoints.
+function getAuthBase(): string {
+  if (__DEV__ && Platform.OS !== "web") {
+    const domain = process.env.EXPO_PUBLIC_DOMAIN;
+    if (domain) return `https://${domain}/api`;
+  }
+  return PROD_BASE;
+}
+const AUTH_BASE = getAuthBase();
+
 export interface AuthUser {
   email: string;
   name?: string;
@@ -95,6 +107,8 @@ function extractName(data: Record<string, unknown>, token: string): string | und
 }
 
 async function fetchPreferredLanguage(authToken: string): Promise<string | null> {
+  // Dev API tokens aren't valid on the production auth endpoint; skip.
+  if (AUTH_BASE !== PROD_BASE) return null;
   try {
     const res = await fetch(`${PROD_BASE}/api/auth/me`, {
       headers: { Authorization: `Bearer ${authToken}` },
@@ -148,7 +162,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const response = await fetch(`${PROD_BASE}/api/mobile/login`, {
+    // In native dev mode AUTH_BASE points to the local Replit API server;
+    // that server exposes /mobile/dev-login (any password accepted, auto-seeds data).
+    const loginPath =
+      AUTH_BASE !== PROD_BASE ? "/mobile/dev-login" : "/api/mobile/login";
+    const response = await fetch(`${AUTH_BASE}${loginPath}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),

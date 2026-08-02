@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import jwt from "jsonwebtoken";
 import multer from "multer";
@@ -27,6 +28,81 @@ function buildOpenAIClient(): OpenAI {
 const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret-change-in-prod";
 
 const router: IRouter = Router();
+
+// ---------------------------------------------------------------------------
+// DEV-ONLY: POST /mobile/dev-login
+// Creates a test company + user + location the first time, then returns a
+// JWT. Only active when NODE_ENV=development. Password is not verified —
+// any value is accepted so testers can log in without a real account.
+// ---------------------------------------------------------------------------
+if (process.env.NODE_ENV === "development") {
+  router.post("/dev-login", async (req, res) => {
+    const email =
+      typeof req.body?.email === "string" && req.body.email.trim()
+        ? req.body.email.trim().toLowerCase()
+        : "dev@test.local";
+
+    try {
+      // Upsert company
+      let [company] = await db.select().from(companies).limit(1);
+      if (!company) {
+        [company] = await db
+          .insert(companies)
+          .values({ id: randomUUID(), name: "Test Company" })
+          .returning();
+      }
+
+      // Upsert user
+      let [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+      if (!user) {
+        [user] = await db
+          .insert(users)
+          .values({
+            id: randomUUID(),
+            companyId: company.id,
+            email,
+            passwordHash: "dev-no-password",
+            name: "Dev Tester",
+          })
+          .returning();
+      }
+
+      // Ensure at least one location exists
+      const [loc] = await db
+        .select()
+        .from(locations)
+        .where(eq(locations.companyId, company.id))
+        .limit(1);
+      if (!loc) {
+        await db.insert(locations).values({
+          id: randomUUID(),
+          companyId: company.id,
+          name: "Test Store",
+        });
+      }
+
+      const token = jwt.sign(
+        { userId: user.id, companyId: company.id, email: user.email },
+        JWT_SECRET,
+        { expiresIn: "30d" }
+      );
+
+      res.json({
+        token,
+        userId: user.id,
+        companyId: company.id,
+        email: user.email,
+        name: user.name,
+      });
+    } catch (err) {
+      res.status(500).json({ error: "Dev login failed", detail: String(err) });
+    }
+  });
+}
 
 router.get("/auth/web-token", requireAuth, (req, res) => {
   const { userId, companyId, email } = req.user!;
