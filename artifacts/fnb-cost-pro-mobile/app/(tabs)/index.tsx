@@ -265,6 +265,21 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {!pageError && (
+        <Pressable
+          style={({ pressed }) => [
+            styles.settingsBtn,
+            { top: insets.top + 10, opacity: pressed ? 0.7 : 1 },
+          ]}
+          onPress={() => router.push("/settings")}
+          testID="settings-button"
+          accessibilityLabel="Open settings"
+          hitSlop={8}
+        >
+          <Feather name="settings" size={20} color="#1B4332" />
+        </Pressable>
+      )}
+
       {!pageLoading && !pageError && (
         <Pressable
           style={({ pressed }) => [styles.voiceFab, { opacity: pressed ? 0.85 : 1 }]}
@@ -314,6 +329,22 @@ const styles = StyleSheet.create({
   },
   webview: {
     flex: 1,
+  },
+  settingsBtn: {
+    position: "absolute",
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+    zIndex: 10,
   },
   voiceFab: {
     position: "absolute",
