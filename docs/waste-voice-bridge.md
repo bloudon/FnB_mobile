@@ -139,7 +139,8 @@ Suggested `code` values: `SUBMIT_FAILED`, `AUTH_EXPIRED`, `INVALID_DRAFT`, `UNSU
 
 ## Web-side task checklist ("Embeddable Waste Module and Voice Draft Bridge")
 
-1. Make `/waste` render embedded (`embedded=true`): no global nav, accepts `mobileToken` auth like the dashboard/count embedded pages.
+1. **Add `/waste` to the mobile-token route whitelist.** The app's router currently registers only a small set of routes when authenticated via `mobileToken` (`/`, `/dashboard/mobile`, `/inventory-sessions`, `/new-count`, `/inventory-count`, `/count/:id`, `/count/:id/mobile`, `/item-count/:id`, `/purchase-orders/:id`); all others render NotFound in embedded mode. Without this, the WebView shows a 404 and the handshake never starts.
+2. Make `/waste` render embedded (`embedded=true`): no global nav, accepts `mobileToken` auth like the dashboard/count embedded pages.
 2. On page ready, post `FNB_WASTE_BRIDGE_READY`; listen for messages on both `window` and `document`.
 3. On `FNB_WASTE_DRAFT`: ack with `FNB_WASTE_DRAFT_RECEIVED`, then prefill the waste wizard — resolve `spokenItem`/`spokenUnit` against the catalog, prompt for anything null, treat `requestId` as an idempotency key.
 4. On successful submission through the existing waste endpoints, post `FNB_WASTE_CREATED` with the created IDs; on user abandon, `FNB_WASTE_CANCELLED`; on failure, `FNB_WASTE_ERROR`.
