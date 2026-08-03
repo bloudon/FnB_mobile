@@ -74,6 +74,10 @@ function RootLayoutNav() {
           options={{ title: "Scan Results", ...HEADER_OPTIONS }}
         />
         <Stack.Screen
+          name="web-section"
+          options={{ title: "", ...HEADER_OPTIONS }}
+        />
+        <Stack.Screen
           name="settings"
           options={{ title: "Settings", ...HEADER_OPTIONS }}
         />
