@@ -1,0 +1,333 @@
+I need you to inspect this existing FnB Cost Pro mobile application and produce a concise architecture handoff for use by another Replit project that now contains a new Expo mobile artifact.
+
+Do not modify application code. This is a documentation and discovery task only.
+
+## Goal
+
+Create a factual `MOBILE_ARCHITECTURE.md` file that explains what already exists in this mobile app, how it integrates with the FnB Cost Pro backend and web app, and what should not be duplicated by the new mobile artifact.
+
+Base the document on the actual repository contents. Do not infer or invent functionality that is not supported by code, configuration, routes, or comments.
+
+## Required investigation
+
+Review the repository for:
+
+- App framework and Expo/React Native versions
+- App entry points and navigation structure
+- Native screens and workflows
+- Embedded WebView screens and routes
+- Authentication and token storage
+- Any `mobileToken` or WebView authentication bridge
+- API client configuration and environment variables
+- Company, store, outlet, and storage-location context
+- Inventory session and count workflows
+- Inventory item browsing and item detail
+- Camera, barcode, label, receipt, recipe, menu, or inventory scanning
+- AI scan endpoints and result handling
+- Catch-weight or shelf-count functionality
+- Waste entry and any voice-capture groundwork
+- Push notifications, deep links, background work, or upload queues
+- Offline behavior, draft persistence, retries, and connectivity handling
+- User permissions and store-access enforcement
+- Analytics, logging, and crash reporting
+- Build profiles, bundle identifiers, app-store configuration, and deployment setup
+- Shared brand assets and design tokens
+- Known legacy screens or technical debt
+- Any references to a separate Floor Mode app
+- Backend endpoints used by the app
+- Mobile-specific backend endpoints that appear to exist but are not used
+- Tests covering mobile flows
+
+## Deliverable
+
+Create `MOBILE_ARCHITECTURE.md` in the repository root with the following structure:
+
+# FnB Cost Pro Existing Mobile Architecture
+
+## 1. Executive Summary
+
+Briefly explain:
+
+- What this app is
+- Who it appears to be designed for
+- Its current maturity
+- The major architectural pattern: native, embedded web, or hybrid
+
+## 2. Repository and Build Information
+
+Include:
+
+- Framework and major versions
+- Package manager
+- App entry point
+- Navigation library
+- Expo configuration files
+- Bundle/package identifiers
+- Build profiles
+- Environment configuration
+- Current Git commit hash
+- Date reviewed
+
+Do not include secrets or actual credential values.
+
+## 3. Current User Personas
+
+List the user types the app appears to support, based on code and navigation.
+
+Examples may include:
+
+- Chef
+- Inventory counter
+- Floor staff
+- Manager
+- F&B leader
+
+Mark uncertain conclusions clearly.
+
+## 4. Screen and Workflow Inventory
+
+Provide a table with:
+
+| Area | Screen or route | Native / Embedded | Current status | Primary files |
+|---|---|---|---|---|
+
+Include every significant screen and flow.
+
+## 5. Native vs. Embedded Architecture
+
+Document:
+
+- Which workflows are native
+- Which workflows use WebView or embedded web routes
+- How WebView navigation is handled
+- How authentication is passed into embedded pages
+- Any duplicated native and web implementations
+
+## 6. Authentication and Session Flow
+
+Explain the actual sequence:
+
+1. Login request
+2. Token returned
+3. Where the token is stored
+4. How API requests are authenticated
+5. How embedded web pages receive authentication
+6. Expiration or refresh behavior
+7. Logout behavior
+8. Company and store context
+9. Error and revoked-user handling
+
+Include relevant files and endpoint names.
+
+## 7. Backend API Surface
+
+Provide a table:
+
+| Endpoint | Method | Purpose | Used by file/screen | Notes |
+|---|---|---|---|---|
+
+Focus on mobile-specific and core operational endpoints.
+
+Do not copy entire route files or include secrets.
+
+## 8. Inventory and Count Workflows
+
+Document:
+
+- How users select a store
+- How count sessions are listed
+- How sessions are created or resumed
+- How items are loaded
+- How quantities are saved
+- Catch-weight or shelf-count behavior
+- Completion/apply permissions
+- Draft or retry behavior
+- Whether the flow is native or embedded
+- Known scale or performance concerns
+
+## 9. Camera, Scan, and AI Workflows
+
+For each supported scan type, document:
+
+- Native entry screen
+- Camera or file handling
+- Upload endpoint
+- Model or service used, when visible in code
+- Processing state
+- Results screen
+- Error and retry behavior
+
+Possible scan types include:
+
+- Inventory sweep
+- Catch weight
+- Product label
+- Invoice or receipt
+- Recipe
+- Menu
+
+Only include flows proven to exist.
+
+## 10. Waste and Voice Functionality
+
+Document:
+
+- Existing waste-entry functionality
+- Existing or planned voice capture
+- Audio or transcript handling
+- Endpoints called
+- Structured intent response
+- Whether item and unit resolution occurs in mobile or the main app
+- Any incomplete or stubbed implementation
+
+## 11. Domain Context Handling
+
+Explain how the app currently distinguishes:
+
+- Company
+- Operating store/property
+- Operating unit/outlet
+- Inventory storage location
+
+Identify places where the code uses a generic `location` or `store` term ambiguously.
+
+## 12. Permissions and Security
+
+Document:
+
+- User and company scoping
+- Store-access checks
+- Client-side navigation gates
+- Server-side permission enforcement visible from the mobile app
+- Secure-storage approach
+- WebView security configuration
+- Any security concerns or unclear areas
+
+## 13. Offline, Reliability, and Device Behavior
+
+Document:
+
+- Offline support
+- Local drafts
+- Retry queues
+- Background uploads
+- Permission handling
+- Camera and microphone permissions
+- App resume behavior
+- Connectivity error handling
+
+Clearly state when a capability does not exist.
+
+## 14. Brand and Design System
+
+Identify:
+
+- Logo assets
+- Colors
+- Typography
+- Reusable components
+- Navigation styling
+- Any mismatch with the current FnB Cost Pro web brand
+
+Include file paths.
+
+## 15. Floor Mode Relationship
+
+Document every reference to Floor Mode:
+
+- Shared code or APIs
+- Overlapping workflows
+- Separate identifiers or deployment
+- Whether this app appears intended to replace, complement, or remain separate from it
+
+If the repository does not provide enough evidence, state that explicitly.
+
+## 16. Known Legacy Code and Technical Debt
+
+List:
+
+- Deprecated screens
+- Duplicate flows
+- Dead routes
+- TODOs
+- Temporary WebViews
+- Hard-coded URLs
+- Old API contracts
+- Missing tests
+- Other architectural concerns
+
+## 17. What the New Mobile Artifact Should Reuse
+
+Provide a table:
+
+| Existing capability | Reuse recommendation | Reason | Key files/endpoints |
+|---|---|---|---|
+
+Classify each as:
+
+- Reuse directly
+- Merge carefully
+- Replace
+- Investigate further
+
+## 18. What Must Not Be Duplicated
+
+Explicitly list any existing:
+
+- Authentication flows
+- Token bridges
+- API clients
+- Scan endpoints
+- Count logic
+- Permission logic
+- Shared contracts
+- Assets
+
+that a new artifact should not independently recreate.
+
+## 19. Open Questions
+
+List only questions that cannot be answered from the repository.
+
+For each question, explain why it matters.
+
+## 20. Handoff Summary for the New Project
+
+End with a compact table:
+
+| Area | Existing implementation | Recommended future owner |
+|---|---|---|
+| Authentication | ... | Native |
+| Mobile home | ... | ... |
+| Inventory sessions | ... | ... |
+| Count entry | ... | ... |
+| Camera/AI scans | ... | ... |
+| Voice waste | ... | ... |
+| Reporting | ... | ... |
+| Floor Mode | ... | Decision required |
+
+## Evidence requirements
+
+For every major claim:
+
+- Cite the relevant file path.
+- Include function, component, route, or configuration names where useful.
+- Distinguish clearly among:
+  - Implemented
+  - Partially implemented
+  - Planned or commented
+  - Not found
+
+Do not describe commented plans as shipped functionality.
+
+## Final response
+
+After creating the file, report:
+
+1. The path to `MOBILE_ARCHITECTURE.md`
+2. The current Git commit hash reviewed
+3. The five most important findings
+4. Any critical uncertainty that requires a human decision
+5. Whether the repository appears to overlap materially with the new Expo artifact
+
+Do not make code changes, install dependencies, or begin a mobile rebuild.
